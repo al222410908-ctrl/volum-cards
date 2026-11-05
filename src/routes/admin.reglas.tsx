@@ -38,7 +38,7 @@ function Field({ label, children, hint }: { label: string; children: ReactNode; 
 }
 
 function RulesPage() {
-  const { rules, updateRules, preset, balances, bizId, resetDemo } = useVolum();
+  const { rules, updateRules, preset, balanceOf, bizId, resetDemo } = useVolum();
   const hero = customerById(HERO_CUSTOMER_ID)!;
 
   return (
@@ -117,7 +117,7 @@ function RulesPage() {
             preset={preset}
             rules={rules}
             customer={hero}
-            stamps={balances[HERO_CUSTOMER_ID].stamps}
+            stamps={balanceOf(HERO_CUSTOMER_ID).stamps}
             serial={passSerial(bizId, hero.id)}
           />
         </div>

@@ -29,8 +29,8 @@ export const Route = createFileRoute("/")({
 });
 
 function Hub() {
-  const { preset, rules, balances, txns } = useVolum();
-  const hero = balances[HERO_CUSTOMER_ID];
+  const { preset, rules, balanceOf, txns } = useVolum();
+  const hero = balanceOf(HERO_CUSTOMER_ID);
   const Icon = preset.icon;
   const activePasses = CUSTOMERS.length;
 

@@ -25,7 +25,7 @@ export const Route = createFileRoute("/admin/pases")({
 });
 
 function Passes() {
-  const { rules, balances, bizId, stamp } = useVolum();
+  const { rules, balanceOf, bizId, stamp } = useVolum();
   const now = useNow(30_000);
   const [q, setQ] = useState("");
   const [flash, setFlash] = useState<string | null>(null);
@@ -67,7 +67,7 @@ function Passes() {
           </thead>
           <tbody className="divide-y divide-hairline">
             {rows.map((c) => {
-              const b = balances[c.id];
+              const b = balanceOf(c.id);
               const full = isComplete(b.stamps, rules.goal);
               return (
                 <tr key={c.id} className={cn("transition-colors", flash === c.id && "bg-graphite-2")}>

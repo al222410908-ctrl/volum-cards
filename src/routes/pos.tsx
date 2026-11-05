@@ -28,7 +28,7 @@ export const Route = createFileRoute("/pos")({
 });
 
 function PosPage() {
-  const { preset, rules, balances, txns, bizId, stamp, redeemReward } = useVolum();
+  const { preset, rules, balanceOf, txns, bizId, stamp, redeemReward } = useVolum();
   const now = useNow(250);
   const [query, setQuery] = useState("");
   const [scanning, setScanning] = useState(false);
@@ -37,7 +37,7 @@ function PosPage() {
 
   const Icon = preset.icon;
   const selected = selectedId ? customerById(selectedId) : undefined;
-  const bal = selectedId ? balances[selectedId] : undefined;
+  const bal = selectedId ? balanceOf(selectedId) : undefined;
   const complete = bal ? isComplete(bal.stamps, rules.goal) : false;
   const cd = bal && now ? cooldownLeft(bal.lastStampAt, now) : 0;
 
@@ -57,7 +57,7 @@ function PosPage() {
       const pick =
         selectedId === null && !txns.some((t) => t.source === "pos" && !t.id.startsWith("seed"))
           ? HERO_CUSTOMER_ID
-          : CUSTOMERS[Math.floor(Math.random() * CUSTOMERS.length)].id;
+          : CUSTOMERS[Math.floor(Math.random() * CUSTOMERS.length)]!.id;
       sfx.beep();
       setSelectedId(pick);
       setScanning(false);

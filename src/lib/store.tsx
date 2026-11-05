@@ -53,6 +53,8 @@ interface State {
   txns: Record<BizId, Txn[]>;
 }
 
+export const EMPTY_BALANCE: Balance = { stamps: 0, redeemed: 0, lastVisit: 0, lastStampAt: 0 };
+
 const STORAGE_KEY = "volumcards:v1";
 const HOUR = 3_600_000;
 
@@ -82,7 +84,7 @@ function seed(now: number): State {
     });
     txns[id] = [3, 5, 8, 2, 11].map((ci, k) => ({
       id: `seed-${id}-${k}`,
-      customerId: CUSTOMERS[ci].id,
+      customerId: CUSTOMERS[ci]!.id,
       kind: k === 2 ? "redeem" : "stamp",
       at: now - (k + 1) * 9 * 60_000,
       source: "pos",
@@ -97,6 +99,7 @@ interface Ctx {
   preset: BusinessPreset;
   rules: Rules;
   balances: Record<string, Balance>;
+  balanceOf: (customerId: string) => Balance;
   txns: Txn[];
   setBiz: (id: BizId) => void;
   stamp: (customerId: string, source: TxnSource, opts?: { enforceCooldown?: boolean }) => StampResult;
@@ -142,7 +145,7 @@ export function VolumProvider({ children }: { children: ReactNode }) {
   const stamp = useCallback<Ctx["stamp"]>((customerId, source, opts) => {
     const s = stateRef.current;
     const now = Date.now();
-    const b = s.balances[s.bizId][customerId];
+    const b = s.balances[s.bizId][customerId] ?? EMPTY_BALANCE;
     const res = addStamp(b, s.rules[s.bizId].goal, now, opts);
     if (res.ok) {
       const next: State = {
@@ -159,7 +162,7 @@ export function VolumProvider({ children }: { children: ReactNode }) {
   const redeemReward = useCallback<Ctx["redeemReward"]>((customerId, source) => {
     const s = stateRef.current;
     const now = Date.now();
-    const b = s.balances[s.bizId][customerId];
+    const b = s.balances[s.bizId][customerId] ?? EMPTY_BALANCE;
     const res = redeem(b, s.rules[s.bizId].goal, now);
     if (res.ok) {
       const next: State = {
@@ -201,6 +204,7 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       preset: BUSINESSES[state.bizId],
       rules: state.rules[state.bizId],
       balances: state.balances[state.bizId],
+      balanceOf: (id: string) => state.balances[state.bizId][id] ?? EMPTY_BALANCE,
       txns: state.txns[state.bizId],
       setBiz,
       stamp,

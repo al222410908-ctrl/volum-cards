@@ -85,8 +85,8 @@ function AdminLayout() {
         aria-label="Navegación inferior"
       >
         <div className="relative grid h-16 grid-cols-5 items-center">
-          <BottomLink item={NAV[0]} />
-          <BottomLink item={NAV[1]} />
+          <BottomLink item={NAV[0]!} />
+          <BottomLink item={NAV[1]!} />
           <div className="flex justify-center">
             <Link
               to="/pos"
@@ -96,8 +96,8 @@ function AdminLayout() {
               <ScanLine className="size-7" />
             </Link>
           </div>
-          <BottomLink item={NAV[2]} />
-          <BottomLink item={NAV[3]} />
+          <BottomLink item={NAV[2]!} />
+          <BottomLink item={NAV[3]!} />
         </div>
       </nav>
     </div>

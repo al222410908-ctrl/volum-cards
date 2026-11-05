@@ -29,9 +29,9 @@ export const Route = createFileRoute("/card")({
 });
 
 function CardPage() {
-  const { preset, rules, balances, bizId, stamp, redeemReward } = useVolum();
+  const { preset, rules, balanceOf, bizId, stamp, redeemReward } = useVolum();
   const customer = customerById(HERO_CUSTOMER_ID)!;
-  const balance = balances[HERO_CUSTOMER_ID];
+  const balance = balanceOf(HERO_CUSTOMER_ID);
   const serial = passSerial(bizId, customer.id);
   const complete = isComplete(balance.stamps, rules.goal);
 
