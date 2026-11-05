@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 const COLS: Record<number, string> = {
   5: "grid-cols-5",
-  6: "grid-cols-3",
+  6: "grid-cols-6",
   8: "grid-cols-4",
   10: "grid-cols-5",
 };
@@ -34,7 +34,8 @@ export function StampGrid({
             key={i}
             data-stamp={filled ? "filled" : "empty"}
             className={cn(
-              "relative grid aspect-square place-items-center rounded-full",
+              "relative grid place-items-center rounded-full",
+              size === "sm" ? "h-9" : "aspect-square",
               filled ? "bg-brand text-brand-foreground" : "die-cut text-muted-foreground/40",
               size === "sm" && "rounded-md",
             )}
@@ -42,9 +43,9 @@ export function StampGrid({
             {filled ? (
               <span
                 key={latest ? `impact-${impactKey}` : "static"}
-                className={cn("grid place-items-center", latest && impactKey && "animate-stamp-impact")}
+                className={cn("grid size-full place-items-center", latest && impactKey && "animate-stamp-impact")}
               >
-                <Icon className={size === "sm" ? "size-3" : "size-[42%] min-w-4"} strokeWidth={2.2} />
+                <Icon className={size === "sm" ? "size-4" : "size-[44%]"} strokeWidth={2.2} />
               </span>
             ) : (
               <span className="num text-[10px]">{String(i + 1).padStart(2, "0")}</span>

@@ -75,7 +75,7 @@ function Passes() {
                     <div className="font-medium">{c.name}</div>
                     <div className="label-mono">{passSerial(bizId, c.id)} · {c.tier}</div>
                   </td>
-                  <td className="num px-4 py-3 text-muted-foreground">{c.phone}</td>
+                  <td className="num whitespace-nowrap px-4 py-3 text-muted-foreground">{c.phone}</td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
                       <span className="num w-12">
