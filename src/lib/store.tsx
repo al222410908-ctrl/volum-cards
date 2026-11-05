@@ -134,7 +134,7 @@ export function VolumProvider({ children }: { children: ReactNode }) {
   }, [state, ready]);
 
   useEffect(() => {
-    document.documentElement.dataset.biz = state.bizId;
+    document.documentElement.dataset["biz"] = state.bizId;
   }, [state.bizId]);
 
   const setBiz = useCallback((id: BizId) => setState((s) => ({ ...s, bizId: id })), []);

@@ -9,7 +9,7 @@ function cssVarToHex(name: string) {
   g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   g.fillRect(0, 0, 1, 1);
   const [r, gg, b] = g.getImageData(0, 0, 1, 1).data;
-  return `#${[r, gg, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+  return `#${[r, gg, b].map((v) => (v ?? 0).toString(16).padStart(2, "0")).join("")}`;
 }
 
 export function fireRewardConfetti() {

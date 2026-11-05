@@ -21,7 +21,7 @@ export function StampGrid({
   stamps: number;
   icon: LucideIcon;
   /** Changes when a new stamp lands, to replay the impact animation. */
-  impactKey?: number;
+  impactKey?: number | undefined;
   size?: "sm" | "md";
 }) {
   return (

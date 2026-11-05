@@ -22,9 +22,9 @@ export function WalletPass({
   customer: Customer;
   stamps: number;
   serial: string;
-  impactKey?: number;
+  impactKey?: number | undefined;
   footer?: ReactNode;
-  className?: string;
+  className?: string | undefined;
 }) {
   const Icon = preset.icon;
   return (
