@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- App state (active business, rules, balances, transactions) lives in one client context (`src/lib/store.tsx`) persisted to localStorage; no backend yet, so swap this module when adding Lovable Cloud.
+- Loyalty rules (cooldown, goal cap, redeem) are pure functions in `src/lib/loyalty.ts`, covered by `src/test/loyalty.test.ts`; UI must call them rather than reimplementing.
+- Per-business brand color is set via `html[data-biz]` in `src/styles.css` so portaled dialogs inherit it.
+- Home-screen install is manifest-only (`public/manifest.webmanifest`); no app-shell service worker.
