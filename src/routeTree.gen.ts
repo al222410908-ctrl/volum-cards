@@ -10,11 +10,22 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as CardRouteImport } from './routes/card'
+import { Route as PosRouteImport } from './routes/pos'
+import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as AdminAnaliticaRouteImport } from './routes/admin.analitica'
+import { Route as AdminPasesRouteImport } from './routes/admin.pases'
+import { Route as AdminReglasRouteImport } from './routes/admin.reglas'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CardRoute = CardRouteImport.update({
@@ -22,31 +33,99 @@ const CardRoute = CardRouteImport.update({
   path: '/card',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PosRoute = PosRouteImport.update({
+  id: '/pos',
+  path: '/pos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminIndexRoute = AdminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAnaliticaRoute = AdminAnaliticaRouteImport.update({
+  id: '/analitica',
+  path: '/analitica',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminPasesRoute = AdminPasesRouteImport.update({
+  id: '/pases',
+  path: '/pases',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminReglasRoute = AdminReglasRouteImport.update({
+  id: '/reglas',
+  path: '/reglas',
+  getParentRoute: () => AdminRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
   '/card': typeof CardRoute
+  '/pos': typeof PosRoute
+  '/admin/analitica': typeof AdminAnaliticaRoute
+  '/admin/pases': typeof AdminPasesRoute
+  '/admin/reglas': typeof AdminReglasRoute
+  '/admin/': typeof AdminIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/card': typeof CardRoute
+  '/pos': typeof PosRoute
+  '/admin/analitica': typeof AdminAnaliticaRoute
+  '/admin/pases': typeof AdminPasesRoute
+  '/admin/reglas': typeof AdminReglasRoute
+  '/admin': typeof AdminIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
   '/card': typeof CardRoute
+  '/pos': typeof PosRoute
+  '/admin/analitica': typeof AdminAnaliticaRoute
+  '/admin/pases': typeof AdminPasesRoute
+  '/admin/reglas': typeof AdminReglasRoute
+  '/admin/': typeof AdminIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/card'
+  fullPaths:
+    | '/'
+    | '/admin'
+    | '/card'
+    | '/pos'
+    | '/admin/analitica'
+    | '/admin/pases'
+    | '/admin/reglas'
+    | '/admin/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/card'
-  id: '__root__' | '/' | '/card'
+  to:
+    | '/'
+    | '/card'
+    | '/pos'
+    | '/admin/analitica'
+    | '/admin/pases'
+    | '/admin/reglas'
+    | '/admin'
+  id:
+    | '__root__'
+    | '/'
+    | '/admin'
+    | '/card'
+    | '/pos'
+    | '/admin/analitica'
+    | '/admin/pases'
+    | '/admin/reglas'
+    | '/admin/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRoute: typeof AdminRouteWithChildren
   CardRoute: typeof CardRoute
+  PosRoute: typeof PosRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -58,6 +137,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/card': {
       id: '/card'
       path: '/card'
@@ -65,12 +151,65 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CardRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/pos': {
+      id: '/pos'
+      path: '/pos'
+      fullPath: '/pos'
+      preLoaderRoute: typeof PosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/': {
+      id: '/admin/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/analitica': {
+      id: '/admin/analitica'
+      path: '/analitica'
+      fullPath: '/admin/analitica'
+      preLoaderRoute: typeof AdminAnaliticaRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/pases': {
+      id: '/admin/pases'
+      path: '/pases'
+      fullPath: '/admin/pases'
+      preLoaderRoute: typeof AdminPasesRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/reglas': {
+      id: '/admin/reglas'
+      path: '/reglas'
+      fullPath: '/admin/reglas'
+      preLoaderRoute: typeof AdminReglasRouteImport
+      parentRoute: typeof AdminRoute
+    }
   }
 }
 
+interface AdminRouteChildren {
+  AdminAnaliticaRoute: typeof AdminAnaliticaRoute
+  AdminPasesRoute: typeof AdminPasesRoute
+  AdminReglasRoute: typeof AdminReglasRoute
+  AdminIndexRoute: typeof AdminIndexRoute
+}
+
+const AdminRouteChildren: AdminRouteChildren = {
+  AdminAnaliticaRoute: AdminAnaliticaRoute,
+  AdminPasesRoute: AdminPasesRoute,
+  AdminReglasRoute: AdminReglasRoute,
+  AdminIndexRoute: AdminIndexRoute,
+}
+
+const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRoute: AdminRouteWithChildren,
   CardRoute: CardRoute,
+  PosRoute: PosRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
