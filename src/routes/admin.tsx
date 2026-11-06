@@ -1,8 +1,20 @@
-import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
-import { BarChart3, CreditCard, Home, ScanLine, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router";
+import {
+  BarChart3,
+  CreditCard,
+  Home,
+  LogOut,
+  Printer,
+  ScanLine,
+  SlidersHorizontal,
+  Store,
+  type LucideIcon,
+} from "lucide-react";
+import { useEffect } from "react";
 
-import { BizSwitcher } from "@/components/volum/BizSwitcher";
 import { Wordmark } from "@/components/volum/Logo";
+import { useVolum } from "@/lib/store";
+import { ThemeToggle } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin")({
@@ -19,16 +31,40 @@ export const Route = createFileRoute("/admin")({
   component: AdminLayout,
 });
 
-type NavItem = { to: "/admin" | "/admin/pases" | "/admin/analitica" | "/admin/reglas"; label: string; icon: LucideIcon };
+type NavItem = {
+  to: any;
+  label: string;
+  icon: LucideIcon;
+};
 
 const NAV: NavItem[] = [
   { to: "/admin", label: "Inicio", icon: Home },
   { to: "/admin/pases", label: "Pases", icon: CreditCard },
   { to: "/admin/analitica", label: "Analítica", icon: BarChart3 },
   { to: "/admin/reglas", label: "Reglas", icon: SlidersHorizontal },
+  { to: "/admin/kit", label: "Kit Mostrador", icon: Printer },
 ];
 
 function AdminLayout() {
+  const { user, preset, logout, ready } = useVolum();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (ready && !user) {
+      navigate({ to: "/login" });
+    }
+  }, [ready, user, navigate]);
+
+  if (ready && !user) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background text-muted-foreground font-mono text-sm">
+        Redirigiendo a inicio de sesión...
+      </div>
+    );
+  }
+
+  const PresetIcon = preset?.icon || Store;
+
   return (
     <div className="min-h-screen md:grid md:grid-cols-[248px_1fr]">
       {/* Desktop sidebar */}
@@ -38,11 +74,44 @@ function AdminLayout() {
             <Wordmark />
           </Link>
         </div>
-        <div className="px-3">
-          <span className="label-mono px-2">Comercio activo</span>
-          <BizSwitcher full className="mt-2" />
+
+        {/* Tenant Profile Badge */}
+        <div className="px-3 space-y-2">
+          <div className="rounded-xl border border-hairline bg-card p-3 space-y-2.5">
+            <div className="flex items-center gap-2.5">
+              <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand/10 border border-brand/20 text-brand">
+                <PresetIcon className="size-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-xs font-semibold text-foreground">{preset?.venue || "Mi Negocio"}</div>
+                <div className="truncate text-[11px] text-muted-foreground">{preset?.category || "Comercio Local"}</div>
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-hairline flex items-center justify-between">
+              <div className="min-w-0 pr-1">
+                <div className="text-[11px] font-medium text-foreground truncate">{user?.name || "Propietario"}</div>
+                <div className="text-[9.5px] font-mono text-muted-foreground truncate">{user?.email || "Cuenta Activa"}</div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <ThemeToggle />
+                <button
+                  type="button"
+                  onClick={() => {
+                    logout();
+                    navigate({ to: "/login" });
+                  }}
+                  title="Cerrar sesión"
+                  className="p-1.5 rounded-lg border border-hairline hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors shrink-0"
+                >
+                  <LogOut className="size-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
-        <nav className="mt-6 grid gap-0.5 px-3">
+
+        <nav className="mt-5 grid gap-0.5 px-3">
           {NAV.map((n) => (
             <Link
               key={n.to}
@@ -56,14 +125,18 @@ function AdminLayout() {
             </Link>
           ))}
         </nav>
-        <div className="mt-auto p-3">
+
+        <div className="mt-auto p-3 space-y-2">
           <Link
             to="/pos"
-            className="press flex items-center justify-between rounded-lg bg-brand px-3 py-2.5 text-sm font-semibold text-brand-foreground"
+            className="press flex items-center justify-between rounded-lg bg-brand px-3 py-2.5 text-sm font-semibold text-brand-foreground shadow-md"
           >
             Abrir escáner <ScanLine className="size-4" />
           </Link>
-          <div className="label-mono mt-3 px-1">Plan Pro · 1 sucursal</div>
+          <div className="label-mono px-1 flex items-center justify-between text-[10px]">
+            <span>Plan Pro Activo</span>
+            <span className="text-emerald-500 font-semibold">● En línea</span>
+          </div>
         </div>
       </aside>
 
@@ -72,7 +145,24 @@ function AdminLayout() {
         <Link to="/">
           <Wordmark />
         </Link>
-        <BizSwitcher />
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-hairline text-xs font-medium bg-sidebar">
+            <PresetIcon className="size-3.5 text-brand" />
+            <span className="truncate max-w-[120px]">{preset?.venue || "Mi Negocio"}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              navigate({ to: "/login" });
+            }}
+            className="p-1.5 rounded-lg border border-hairline text-muted-foreground hover:text-destructive"
+            title="Cerrar sesión"
+          >
+            <LogOut className="size-4" />
+          </button>
+        </div>
       </header>
 
       <main className="min-w-0 px-4 pb-32 pt-6 md:px-8 md:pb-12 md:pt-8">
@@ -91,13 +181,13 @@ function AdminLayout() {
             <Link
               to="/pos"
               aria-label="Escáner"
-              className="press -mt-8 grid size-16 place-items-center rounded-2xl bg-brand text-brand-foreground ring-4 ring-background"
+              className="press -mt-8 grid size-16 place-items-center rounded-2xl bg-brand text-brand-foreground ring-4 ring-background shadow-lg"
             >
               <ScanLine className="size-7" />
             </Link>
           </div>
           <BottomLink item={NAV[2]!} />
-          <BottomLink item={NAV[3]!} />
+          <BottomLink item={NAV[4]!} />
         </div>
       </nav>
     </div>

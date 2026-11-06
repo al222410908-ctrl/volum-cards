@@ -37,9 +37,10 @@ const COHORT = [
 function Analytics() {
   const { rules } = useVolum();
   const max = Math.max(...WEEK.map((w) => w.v));
+  const venue = rules?.venue || "Mi Negocio";
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHead kicker={`${rules.venue} · últimos 7 días`} title="Analítica" />
+      <PageHead kicker={`${venue} · últimos 7 días`} title="Analítica" />
 
       <section className="mt-6 grid gap-3 lg:grid-cols-[1.4fr_1fr]">
         <div className="surface rounded-2xl p-5">
@@ -77,7 +78,7 @@ function Analytics() {
           </ul>
         </div>
         <AttributionBars />
-        <GoogleProfileCard placeId={rules.placeId} venue={rules.venue} />
+        <GoogleProfileCard placeId={rules?.placeId || ""} venue={rules?.venue || "Mi Negocio"} />
       </section>
     </div>
   );

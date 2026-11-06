@@ -1,0 +1,1213 @@
+{
+  "rules": {
+    "coffee": {
+      "venue": "Tueste Norte",
+      "goal": 10,
+      "unit": "Consumo",
+      "unitPlural": "Consumos",
+      "reward": "Cold Brew gratis",
+      "placeId": "ChIJ-demo-tueste-norte"
+    },
+    "barber": {
+      "venue": "Navaja & Co.",
+      "goal": 6,
+      "unit": "Corte",
+      "unitPlural": "Cortes",
+      "reward": "Afeitado con toalla caliente",
+      "placeId": "ChIJ-demo-navaja-co"
+    },
+    "gym": {
+      "venue": "Forja Studio",
+      "goal": 10,
+      "unit": "Sesión",
+      "unitPlural": "Sesiones",
+      "reward": "Shake de proteína pro",
+      "placeId": "ChIJ-demo-forja-studio"
+    },
+    "spa": {
+      "venue": "Bruma Spa",
+      "goal": 5,
+      "unit": "Tratamiento",
+      "unitPlural": "Tratamientos",
+      "reward": "Masaje de 35 min",
+      "placeId": "ChIJ-demo-bruma-spa"
+    },
+    "boutique": {
+      "venue": "Atelier Lumen",
+      "goal": 8,
+      "unit": "Compra",
+      "unitPlural": "Compras",
+      "reward": "Cupón de $300 MXN",
+      "placeId": "ChIJ-demo-atelier-lumen"
+    },
+    "vet": {
+      "venue": "Huella Clínica",
+      "goal": 6,
+      "unit": "Baño",
+      "unitPlural": "Baños",
+      "reward": "Spa canino",
+      "placeId": "ChIJ-demo-huella-clinica"
+    },
+    "tacos-el-pastor-test": {
+      "venue": "Tacos El Pastor Test",
+      "goal": 6,
+      "unit": "Taco",
+      "unitPlural": "Tacos",
+      "reward": "1 Orden de Tacos al Pastor Gratis",
+      "placeId": "ChIJ-tacos-el-pastor-test"
+    },
+    "tacos-los-hewrmanos": {
+      "venue": "tacos los hewrmanos",
+      "goal": 6,
+      "unit": "Consumo en mesa",
+      "unitPlural": "Consumo en mesas",
+      "reward": "1 Orden de Tacos al Pastor",
+      "placeId": "ChIJ-tacos-los-hewrmanos"
+    },
+    "panader-a-don-pancho": {
+      "venue": "Panadería Don Pancho",
+      "goal": 8,
+      "unit": "Pan",
+      "unitPlural": "Panes",
+      "reward": "1 Concha de Vainilla",
+      "placeId": "ChIJ-panader-a-don-pancho"
+    }
+  },
+  "balances": {
+    "coffee": {
+      "c-001": {
+        "stamps": 5,
+        "redeemed": 0,
+        "lastVisit": 1793918219130,
+        "lastStampAt": 0
+      },
+      "c-002": {
+        "stamps": 3,
+        "redeemed": 5,
+        "lastVisit": 1793892239130,
+        "lastStampAt": 0
+      },
+      "c-003": {
+        "stamps": 5,
+        "redeemed": 3,
+        "lastVisit": 1793866259130,
+        "lastStampAt": 0
+      },
+      "c-004": {
+        "stamps": 10,
+        "redeemed": 1,
+        "lastVisit": 1793925079029,
+        "lastStampAt": 1793925079029
+      },
+      "c-005": {
+        "stamps": 6,
+        "redeemed": 6,
+        "lastVisit": 1793925478478,
+        "lastStampAt": 1793925478478
+      },
+      "c-006": {
+        "stamps": 5,
+        "redeemed": 4,
+        "lastVisit": 1793919505041,
+        "lastStampAt": 1793919505041
+      },
+      "c-007": {
+        "stamps": 0,
+        "redeemed": 2,
+        "lastVisit": 1793906339130,
+        "lastStampAt": 0
+      },
+      "c-008": {
+        "stamps": 3,
+        "redeemed": 0,
+        "lastVisit": 1793880359130,
+        "lastStampAt": 0
+      },
+      "c-009": {
+        "stamps": 5,
+        "redeemed": 5,
+        "lastVisit": 1793854379130,
+        "lastStampAt": 0
+      },
+      "c-010": {
+        "stamps": 0,
+        "redeemed": 3,
+        "lastVisit": 1793828399130,
+        "lastStampAt": 0
+      },
+      "c-011": {
+        "stamps": 3,
+        "redeemed": 1,
+        "lastVisit": 1793802419130,
+        "lastStampAt": 0
+      },
+      "c-012": {
+        "stamps": 5,
+        "redeemed": 6,
+        "lastVisit": 1793776439130,
+        "lastStampAt": 0
+      },
+      "c-test-1793919536199": {
+        "stamps": 1,
+        "redeemed": 0,
+        "lastVisit": 1793919536200,
+        "lastStampAt": 1793919536200
+      },
+      "c-test-1793919615522": {
+        "stamps": 1,
+        "redeemed": 0,
+        "lastVisit": 1793919615523,
+        "lastStampAt": 1793919615523
+      },
+      "c-test-1793921314420": {
+        "stamps": 1,
+        "redeemed": 0,
+        "lastVisit": 1793921314421,
+        "lastStampAt": 1793921314421
+      },
+      "c-test-1793921652609": {
+        "stamps": 1,
+        "redeemed": 0,
+        "lastVisit": 1793921652610,
+        "lastStampAt": 1793921652610
+      },
+      "c-test-1793921738460": {
+        "stamps": 1,
+        "redeemed": 0,
+        "lastVisit": 1793921738460,
+        "lastStampAt": 1793921738460
+      },
+      "c-test-1793923421704": {
+        "stamps": 1,
+        "redeemed": 0,
+        "lastVisit": 1793923421704,
+        "lastStampAt": 1793923421704
+      },
+      "c-test-1793925079032": {
+        "stamps": 1,
+        "redeemed": 0,
+        "lastVisit": 1793925079033,
+        "lastStampAt": 1793925079033
+      },
+      "c-test-1793925453575": {
+        "stamps": 1,
+        "redeemed": 0,
+        "lastVisit": 1793925453575,
+        "lastStampAt": 1793925453575
+      },
+      "c-stamp-1793925478452": {
+        "stamps": 1,
+        "redeemed": 0,
+        "lastVisit": 1793925478454,
+        "lastStampAt": 1793925478454
+      },
+      "c-test-1793925478457": {
+        "stamps": 1,
+        "redeemed": 0,
+        "lastVisit": 1793925478457,
+        "lastStampAt": 1793925478457
+      }
+    },
+    "barber": {
+      "c-001": {
+        "stamps": 4,
+        "redeemed": 1,
+        "lastVisit": 1793907419130,
+        "lastStampAt": 0
+      },
+      "c-002": {
+        "stamps": 5,
+        "redeemed": 6,
+        "lastVisit": 1793881439130,
+        "lastStampAt": 0
+      },
+      "c-003": {
+        "stamps": 1,
+        "redeemed": 4,
+        "lastVisit": 1793855459130,
+        "lastStampAt": 0
+      },
+      "c-004": {
+        "stamps": 4,
+        "redeemed": 2,
+        "lastVisit": 1793829479130,
+        "lastStampAt": 0
+      },
+      "c-005": {
+        "stamps": 0,
+        "redeemed": 0,
+        "lastVisit": 1793803499130,
+        "lastStampAt": 0
+      },
+      "c-006": {
+        "stamps": 3,
+        "redeemed": 5,
+        "lastVisit": 1793777519130,
+        "lastStampAt": 0
+      },
+      "c-007": {
+        "stamps": 6,
+        "redeemed": 3,
+        "lastVisit": 1793895539130,
+        "lastStampAt": 0
+      },
+      "c-008": {
+        "stamps": 2,
+        "redeemed": 1,
+        "lastVisit": 1793869559130,
+        "lastStampAt": 0
+      },
+      "c-009": {
+        "stamps": 5,
+        "redeemed": 6,
+        "lastVisit": 1793843579130,
+        "lastStampAt": 0
+      },
+      "c-010": {
+        "stamps": 1,
+        "redeemed": 4,
+        "lastVisit": 1793817599130,
+        "lastStampAt": 0
+      },
+      "c-011": {
+        "stamps": 4,
+        "redeemed": 2,
+        "lastVisit": 1793791619130,
+        "lastStampAt": 0
+      },
+      "c-012": {
+        "stamps": 0,
+        "redeemed": 0,
+        "lastVisit": 1793909639130,
+        "lastStampAt": 0
+      }
+    },
+    "gym": {
+      "c-001": {
+        "stamps": 8,
+        "redeemed": 2,
+        "lastVisit": 1793896619130,
+        "lastStampAt": 0
+      },
+      "c-002": {
+        "stamps": 7,
+        "redeemed": 0,
+        "lastVisit": 1793870639130,
+        "lastStampAt": 0
+      },
+      "c-003": {
+        "stamps": 10,
+        "redeemed": 5,
+        "lastVisit": 1793844659130,
+        "lastStampAt": 0
+      },
+      "c-004": {
+        "stamps": 2,
+        "redeemed": 3,
+        "lastVisit": 1793818679130,
+        "lastStampAt": 0
+      },
+      "c-005": {
+        "stamps": 5,
+        "redeemed": 1,
+        "lastVisit": 1793792699130,
+        "lastStampAt": 0
+      },
+      "c-006": {
+        "stamps": 8,
+        "redeemed": 6,
+        "lastVisit": 1793910719130,
+        "lastStampAt": 0
+      },
+      "c-007": {
+        "stamps": 0,
+        "redeemed": 4,
+        "lastVisit": 1793884739130,
+        "lastStampAt": 0
+      },
+      "c-008": {
+        "stamps": 3,
+        "redeemed": 2,
+        "lastVisit": 1793858759130,
+        "lastStampAt": 0
+      },
+      "c-009": {
+        "stamps": 6,
+        "redeemed": 0,
+        "lastVisit": 1793832779130,
+        "lastStampAt": 0
+      },
+      "c-010": {
+        "stamps": 9,
+        "redeemed": 5,
+        "lastVisit": 1793806799130,
+        "lastStampAt": 0
+      },
+      "c-011": {
+        "stamps": 1,
+        "redeemed": 3,
+        "lastVisit": 1793780819130,
+        "lastStampAt": 0
+      },
+      "c-012": {
+        "stamps": 4,
+        "redeemed": 1,
+        "lastVisit": 1793898839130,
+        "lastStampAt": 0
+      }
+    },
+    "spa": {
+      "c-001": {
+        "stamps": 3,
+        "redeemed": 3,
+        "lastVisit": 1793885819130,
+        "lastStampAt": 0
+      },
+      "c-002": {
+        "stamps": 3,
+        "redeemed": 1,
+        "lastVisit": 1793859839130,
+        "lastStampAt": 0
+      },
+      "c-003": {
+        "stamps": 0,
+        "redeemed": 6,
+        "lastVisit": 1793833859130,
+        "lastStampAt": 0
+      },
+      "c-004": {
+        "stamps": 3,
+        "redeemed": 4,
+        "lastVisit": 1793807879130,
+        "lastStampAt": 0
+      },
+      "c-005": {
+        "stamps": 0,
+        "redeemed": 2,
+        "lastVisit": 1793781899130,
+        "lastStampAt": 0
+      },
+      "c-006": {
+        "stamps": 3,
+        "redeemed": 0,
+        "lastVisit": 1793899919130,
+        "lastStampAt": 0
+      },
+      "c-007": {
+        "stamps": 0,
+        "redeemed": 5,
+        "lastVisit": 1793873939130,
+        "lastStampAt": 0
+      },
+      "c-008": {
+        "stamps": 3,
+        "redeemed": 3,
+        "lastVisit": 1793847959130,
+        "lastStampAt": 0
+      },
+      "c-009": {
+        "stamps": 0,
+        "redeemed": 1,
+        "lastVisit": 1793821979130,
+        "lastStampAt": 0
+      },
+      "c-010": {
+        "stamps": 3,
+        "redeemed": 6,
+        "lastVisit": 1793795999130,
+        "lastStampAt": 0
+      },
+      "c-011": {
+        "stamps": 0,
+        "redeemed": 4,
+        "lastVisit": 1793770019130,
+        "lastStampAt": 0
+      },
+      "c-012": {
+        "stamps": 3,
+        "redeemed": 2,
+        "lastVisit": 1793888039130,
+        "lastStampAt": 0
+      }
+    },
+    "boutique": {
+      "c-001": {
+        "stamps": 6,
+        "redeemed": 4,
+        "lastVisit": 1793875019130,
+        "lastStampAt": 0
+      },
+      "c-002": {
+        "stamps": 2,
+        "redeemed": 2,
+        "lastVisit": 1793849039130,
+        "lastStampAt": 0
+      },
+      "c-003": {
+        "stamps": 5,
+        "redeemed": 0,
+        "lastVisit": 1793823059130,
+        "lastStampAt": 0
+      },
+      "c-004": {
+        "stamps": 8,
+        "redeemed": 5,
+        "lastVisit": 1793797079130,
+        "lastStampAt": 0
+      },
+      "c-005": {
+        "stamps": 2,
+        "redeemed": 3,
+        "lastVisit": 1793915099130,
+        "lastStampAt": 0
+      },
+      "c-006": {
+        "stamps": 5,
+        "redeemed": 1,
+        "lastVisit": 1793889119130,
+        "lastStampAt": 0
+      },
+      "c-007": {
+        "stamps": 8,
+        "redeemed": 6,
+        "lastVisit": 1793863139130,
+        "lastStampAt": 0
+      },
+      "c-008": {
+        "stamps": 2,
+        "redeemed": 4,
+        "lastVisit": 1793837159130,
+        "lastStampAt": 0
+      },
+      "c-009": {
+        "stamps": 5,
+        "redeemed": 2,
+        "lastVisit": 1793811179130,
+        "lastStampAt": 0
+      },
+      "c-010": {
+        "stamps": 8,
+        "redeemed": 0,
+        "lastVisit": 1793785199130,
+        "lastStampAt": 0
+      },
+      "c-011": {
+        "stamps": 2,
+        "redeemed": 5,
+        "lastVisit": 1793903219130,
+        "lastStampAt": 0
+      },
+      "c-012": {
+        "stamps": 5,
+        "redeemed": 3,
+        "lastVisit": 1793877239130,
+        "lastStampAt": 0
+      }
+    },
+    "vet": {
+      "c-001": {
+        "stamps": 4,
+        "redeemed": 5,
+        "lastVisit": 1793864219130,
+        "lastStampAt": 0
+      },
+      "c-002": {
+        "stamps": 6,
+        "redeemed": 3,
+        "lastVisit": 1793838239130,
+        "lastStampAt": 0
+      },
+      "c-003": {
+        "stamps": 2,
+        "redeemed": 1,
+        "lastVisit": 1793812259130,
+        "lastStampAt": 0
+      },
+      "c-004": {
+        "stamps": 5,
+        "redeemed": 6,
+        "lastVisit": 1793786279130,
+        "lastStampAt": 0
+      },
+      "c-005": {
+        "stamps": 1,
+        "redeemed": 4,
+        "lastVisit": 1793904299130,
+        "lastStampAt": 0
+      },
+      "c-006": {
+        "stamps": 4,
+        "redeemed": 2,
+        "lastVisit": 1793878319130,
+        "lastStampAt": 0
+      },
+      "c-007": {
+        "stamps": 0,
+        "redeemed": 0,
+        "lastVisit": 1793852339130,
+        "lastStampAt": 0
+      },
+      "c-008": {
+        "stamps": 3,
+        "redeemed": 5,
+        "lastVisit": 1793826359130,
+        "lastStampAt": 0
+      },
+      "c-009": {
+        "stamps": 6,
+        "redeemed": 3,
+        "lastVisit": 1793800379130,
+        "lastStampAt": 0
+      },
+      "c-010": {
+        "stamps": 2,
+        "redeemed": 1,
+        "lastVisit": 1793774399130,
+        "lastStampAt": 0
+      },
+      "c-011": {
+        "stamps": 5,
+        "redeemed": 6,
+        "lastVisit": 1793892419130,
+        "lastStampAt": 0
+      },
+      "c-012": {
+        "stamps": 1,
+        "redeemed": 4,
+        "lastVisit": 1793866439130,
+        "lastStampAt": 0
+      }
+    },
+    "tacos-el-pastor-test": {
+      "c-001": {
+        "stamps": 4,
+        "redeemed": 1,
+        "lastVisit": 1793921878463,
+        "lastStampAt": 0
+      }
+    },
+    "tacos-los-hewrmanos": {
+      "c-001": {
+        "stamps": 4,
+        "redeemed": 1,
+        "lastVisit": 1793917220887,
+        "lastStampAt": 0
+      }
+    },
+    "panader-a-don-pancho": {
+      "c-001": {
+        "stamps": 6,
+        "redeemed": 1,
+        "lastVisit": 1793921878473,
+        "lastStampAt": 0
+      }
+    }
+  },
+  "txns": {
+    "coffee": [
+      {
+        "id": "1793925478478-i3b1a",
+        "customerId": "c-005",
+        "kind": "stamp",
+        "at": 1793925478478,
+        "source": "pos",
+        "stampedBy": "Lucía - Caja 2"
+      },
+      {
+        "id": "1793925478457-223rp",
+        "customerId": "c-test-1793925478457",
+        "kind": "stamp",
+        "at": 1793925478457,
+        "source": "pos"
+      },
+      {
+        "id": "1793925478454-r1r7z",
+        "customerId": "c-stamp-1793925478452",
+        "kind": "stamp",
+        "at": 1793925478454,
+        "source": "pos"
+      },
+      {
+        "id": "1793925453596-alkb3",
+        "customerId": "c-005",
+        "kind": "stamp",
+        "at": 1793925453596,
+        "source": "pos",
+        "stampedBy": "Lucía - Caja 2"
+      },
+      {
+        "id": "1793925453575-l63zo",
+        "customerId": "c-test-1793925453575",
+        "kind": "stamp",
+        "at": 1793925453575,
+        "source": "pos"
+      },
+      {
+        "id": "1793925079053-yp054",
+        "customerId": "c-005",
+        "kind": "stamp",
+        "at": 1793925079053,
+        "source": "pos",
+        "stampedBy": "Lucía - Caja 2"
+      },
+      {
+        "id": "1793925079033-dkraq",
+        "customerId": "c-test-1793925079032",
+        "kind": "stamp",
+        "at": 1793925079033,
+        "source": "pos"
+      },
+      {
+        "id": "1793925079029-ig47t",
+        "customerId": "c-004",
+        "kind": "stamp",
+        "at": 1793925079029,
+        "source": "pos"
+      },
+      {
+        "id": "1793923421704-awm0e",
+        "customerId": "c-test-1793923421704",
+        "kind": "stamp",
+        "at": 1793923421704,
+        "source": "pos"
+      },
+      {
+        "id": "1793923421702-raut0",
+        "customerId": "c-004",
+        "kind": "stamp",
+        "at": 1793923421702,
+        "source": "pos"
+      },
+      {
+        "id": "1793921738460-8pc1k",
+        "customerId": "c-test-1793921738460",
+        "kind": "stamp",
+        "at": 1793921738460,
+        "source": "pos"
+      },
+      {
+        "id": "1793921738457-2ht35",
+        "customerId": "c-004",
+        "kind": "stamp",
+        "at": 1793921738457,
+        "source": "pos"
+      },
+      {
+        "id": "1793921652610-4w4le",
+        "customerId": "c-test-1793921652609",
+        "kind": "stamp",
+        "at": 1793921652610,
+        "source": "pos"
+      },
+      {
+        "id": "1793921652606-02pjj",
+        "customerId": "c-004",
+        "kind": "stamp",
+        "at": 1793921652606,
+        "source": "pos"
+      },
+      {
+        "id": "1793921314421-05q8l",
+        "customerId": "c-test-1793921314420",
+        "kind": "stamp",
+        "at": 1793921314421,
+        "source": "pos"
+      },
+      {
+        "id": "1793921314415-8m6ee",
+        "customerId": "c-004",
+        "kind": "stamp",
+        "at": 1793921314415,
+        "source": "pos"
+      },
+      {
+        "id": "1793919615523-vpgrz",
+        "customerId": "c-test-1793919615522",
+        "kind": "stamp",
+        "at": 1793919615523,
+        "source": "pos"
+      },
+      {
+        "id": "1793919615515-b6ig0",
+        "customerId": "c-004",
+        "kind": "stamp",
+        "at": 1793919615515,
+        "source": "pos"
+      },
+      {
+        "id": "1793919536200-zg6wc",
+        "customerId": "c-test-1793919536199",
+        "kind": "stamp",
+        "at": 1793919536200,
+        "source": "pos"
+      },
+      {
+        "id": "1793919536197-pmqyd",
+        "customerId": "c-004",
+        "kind": "stamp",
+        "at": 1793919536197,
+        "source": "pos"
+      },
+      {
+        "id": "1793919505041-s3cfn",
+        "customerId": "c-006",
+        "kind": "stamp",
+        "at": 1793919505041,
+        "source": "pos"
+      },
+      {
+        "id": "1793919505036-taj9a",
+        "customerId": "c-004",
+        "kind": "stamp",
+        "at": 1793919505036,
+        "source": "pos"
+      },
+      {
+        "id": "1793918275840-9bd3m",
+        "customerId": "c-004",
+        "kind": "stamp",
+        "at": 1793918275840,
+        "source": "pos"
+      },
+      {
+        "id": "1793918219158-4tmbw",
+        "customerId": "c-006",
+        "kind": "stamp",
+        "at": 1793918219158,
+        "source": "pos"
+      },
+      {
+        "id": "1793918219155-e2iyp",
+        "customerId": "c-004",
+        "kind": "stamp",
+        "at": 1793918219155,
+        "source": "pos"
+      },
+      {
+        "id": "seed-coffee-0",
+        "customerId": "c-004",
+        "kind": "stamp",
+        "at": 1793917679130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-coffee-1",
+        "customerId": "c-006",
+        "kind": "stamp",
+        "at": 1793917139130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-coffee-2",
+        "customerId": "c-009",
+        "kind": "redeem",
+        "at": 1793916599130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-coffee-3",
+        "customerId": "c-003",
+        "kind": "stamp",
+        "at": 1793916059130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-coffee-4",
+        "customerId": "c-012",
+        "kind": "stamp",
+        "at": 1793915519130,
+        "source": "pos"
+      }
+    ],
+    "barber": [
+      {
+        "id": "seed-barber-0",
+        "customerId": "c-004",
+        "kind": "stamp",
+        "at": 1793917679130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-barber-1",
+        "customerId": "c-006",
+        "kind": "stamp",
+        "at": 1793917139130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-barber-2",
+        "customerId": "c-009",
+        "kind": "redeem",
+        "at": 1793916599130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-barber-3",
+        "customerId": "c-003",
+        "kind": "stamp",
+        "at": 1793916059130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-barber-4",
+        "customerId": "c-012",
+        "kind": "stamp",
+        "at": 1793915519130,
+        "source": "pos"
+      }
+    ],
+    "gym": [
+      {
+        "id": "seed-gym-0",
+        "customerId": "c-004",
+        "kind": "stamp",
+        "at": 1793917679130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-gym-1",
+        "customerId": "c-006",
+        "kind": "stamp",
+        "at": 1793917139130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-gym-2",
+        "customerId": "c-009",
+        "kind": "redeem",
+        "at": 1793916599130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-gym-3",
+        "customerId": "c-003",
+        "kind": "stamp",
+        "at": 1793916059130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-gym-4",
+        "customerId": "c-012",
+        "kind": "stamp",
+        "at": 1793915519130,
+        "source": "pos"
+      }
+    ],
+    "spa": [
+      {
+        "id": "seed-spa-0",
+        "customerId": "c-004",
+        "kind": "stamp",
+        "at": 1793917679130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-spa-1",
+        "customerId": "c-006",
+        "kind": "stamp",
+        "at": 1793917139130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-spa-2",
+        "customerId": "c-009",
+        "kind": "redeem",
+        "at": 1793916599130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-spa-3",
+        "customerId": "c-003",
+        "kind": "stamp",
+        "at": 1793916059130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-spa-4",
+        "customerId": "c-012",
+        "kind": "stamp",
+        "at": 1793915519130,
+        "source": "pos"
+      }
+    ],
+    "boutique": [
+      {
+        "id": "seed-boutique-0",
+        "customerId": "c-004",
+        "kind": "stamp",
+        "at": 1793917679130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-boutique-1",
+        "customerId": "c-006",
+        "kind": "stamp",
+        "at": 1793917139130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-boutique-2",
+        "customerId": "c-009",
+        "kind": "redeem",
+        "at": 1793916599130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-boutique-3",
+        "customerId": "c-003",
+        "kind": "stamp",
+        "at": 1793916059130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-boutique-4",
+        "customerId": "c-012",
+        "kind": "stamp",
+        "at": 1793915519130,
+        "source": "pos"
+      }
+    ],
+    "vet": [
+      {
+        "id": "seed-vet-0",
+        "customerId": "c-004",
+        "kind": "stamp",
+        "at": 1793917679130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-vet-1",
+        "customerId": "c-006",
+        "kind": "stamp",
+        "at": 1793917139130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-vet-2",
+        "customerId": "c-009",
+        "kind": "redeem",
+        "at": 1793916599130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-vet-3",
+        "customerId": "c-003",
+        "kind": "stamp",
+        "at": 1793916059130,
+        "source": "pos"
+      },
+      {
+        "id": "seed-vet-4",
+        "customerId": "c-012",
+        "kind": "stamp",
+        "at": 1793915519130,
+        "source": "pos"
+      }
+    ],
+    "tacos-el-pastor-test": [],
+    "tacos-los-hewrmanos": [],
+    "panader-a-don-pancho": []
+  },
+  "customers": [
+    {
+      "id": "c-001",
+      "name": "Carlos Mendoza",
+      "phone": "+52 81 1234 5678",
+      "tier": "Gold VIP"
+    },
+    {
+      "id": "c-002",
+      "name": "Valeria Ríos",
+      "phone": "+52 55 2841 0932",
+      "tier": "Silver"
+    },
+    {
+      "id": "c-003",
+      "name": "Diego Fernández",
+      "phone": "+52 33 1940 2271",
+      "tier": "Gold VIP"
+    },
+    {
+      "id": "c-004",
+      "name": "Ximena Torres",
+      "phone": "+52 81 3302 7745",
+      "tier": "Bronze"
+    },
+    {
+      "id": "c-005",
+      "name": "Andrés Salgado",
+      "phone": "+52 55 6623 1180",
+      "tier": "Silver"
+    },
+    {
+      "id": "c-006",
+      "name": "Renata Cruz",
+      "phone": "+52 442 118 4409",
+      "tier": "Bronze"
+    },
+    {
+      "id": "c-007",
+      "name": "Mateo Villaseñor",
+      "phone": "+52 33 8812 5530",
+      "tier": "Silver"
+    },
+    {
+      "id": "c-008",
+      "name": "Sofía Garza",
+      "phone": "+52 81 7719 0024",
+      "tier": "Gold VIP"
+    },
+    {
+      "id": "c-009",
+      "name": "Emiliano Ortiz",
+      "phone": "+52 222 403 9981",
+      "tier": "Bronze"
+    },
+    {
+      "id": "c-010",
+      "name": "Camila Treviño",
+      "phone": "+52 81 5560 3317",
+      "tier": "Silver"
+    },
+    {
+      "id": "c-011",
+      "name": "Iker Domínguez",
+      "phone": "+52 999 210 4476",
+      "tier": "Bronze"
+    },
+    {
+      "id": "c-012",
+      "name": "Regina Montes",
+      "phone": "+52 55 9034 6612",
+      "tier": "Silver"
+    }
+  ],
+  "merchants": [
+    {
+      "id": "m-001",
+      "email": "juan@cafetueste.com",
+      "name": "Juanito Pérez",
+      "role": "owner",
+      "bizId": "coffee",
+      "venueName": "Tueste Norte",
+      "password": "password123"
+    },
+    {
+      "id": "m-002",
+      "email": "clara@huellavet.com",
+      "name": "Clarita Gómez",
+      "role": "owner",
+      "bizId": "vet",
+      "venueName": "Huella Clínica",
+      "password": "password123"
+    },
+    {
+      "id": "m-003",
+      "email": "carlos@navajaco.com",
+      "name": "Carlos Mendoza",
+      "role": "owner",
+      "bizId": "barber",
+      "venueName": "Navaja & Co.",
+      "password": "password123"
+    },
+    {
+      "id": "m-004",
+      "email": "rodrigo@forjastudio.com",
+      "name": "Rodrigo Alba",
+      "role": "owner",
+      "bizId": "gym",
+      "venueName": "Forja Studio",
+      "password": "password123"
+    },
+    {
+      "id": "m-005",
+      "email": "elena@brumaspa.com",
+      "name": "Elena Ramos",
+      "role": "owner",
+      "bizId": "spa",
+      "venueName": "Bruma Spa",
+      "password": "password123"
+    },
+    {
+      "id": "m-006",
+      "email": "valentina@atelierlumen.com",
+      "name": "Valentina Solís",
+      "role": "owner",
+      "bizId": "boutique",
+      "venueName": "Atelier Lumen",
+      "password": "password123"
+    },
+    {
+      "id": "m-mw46509l",
+      "email": "alcantaraalan823@gmail.com",
+      "name": "Alan Alcantara",
+      "role": "owner",
+      "bizId": "tacos-los-hewrmanos",
+      "venueName": "tacos los hewrmanos",
+      "password": "alanalcantara2006"
+    },
+    {
+      "id": "m-mw46fl3q",
+      "email": "owner-1793921314450@testpanaderia.com",
+      "name": "Doña Lety",
+      "role": "owner",
+      "bizId": "panader-a-don-pancho",
+      "venueName": "Panadería Don Pancho",
+      "password": "password123"
+    },
+    {
+      "id": "m-mw46mu1h",
+      "email": "owner-1793921652627@testpanaderia.com",
+      "name": "Doña Lety",
+      "role": "owner",
+      "bizId": "panader-a-don-pancho",
+      "venueName": "Panadería Don Pancho",
+      "password": "password123"
+    },
+    {
+      "id": "m-mw46ooa4",
+      "email": "owner-1793921738475@testpanaderia.com",
+      "name": "Doña Lety",
+      "role": "owner",
+      "bizId": "panader-a-don-pancho",
+      "venueName": "Panadería Don Pancho",
+      "password": "password123"
+    },
+    {
+      "id": "m-mw47or2v",
+      "email": "owner-1793923421717@testpanaderia.com",
+      "name": "Doña Lety",
+      "role": "owner",
+      "bizId": "panader-a-don-pancho",
+      "venueName": "Panadería Don Pancho",
+      "password": "password123"
+    },
+    {
+      "id": "m-mw48o9vs",
+      "email": "owner-1793925079046@testpanaderia.com",
+      "name": "Doña Lety",
+      "role": "owner",
+      "bizId": "panader-a-don-pancho",
+      "venueName": "Panadería Don Pancho",
+      "password": "password123"
+    },
+    {
+      "id": "m-mw48wavs",
+      "email": "owner-1793925453590@testpanaderia.com",
+      "name": "Doña Lety",
+      "role": "owner",
+      "bizId": "panader-a-don-pancho",
+      "venueName": "Panadería Don Pancho",
+      "password": "password123"
+    },
+    {
+      "id": "m-mw48wu2y",
+      "email": "owner-1793925478472@testpanaderia.com",
+      "name": "Doña Lety",
+      "role": "owner",
+      "bizId": "panader-a-don-pancho",
+      "venueName": "Panadería Don Pancho",
+      "password": "password123"
+    }
+  ]
+}

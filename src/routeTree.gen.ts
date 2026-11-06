@@ -12,9 +12,12 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as CardRouteImport } from './routes/card'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as PosRouteImport } from './routes/pos'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminAnaliticaRouteImport } from './routes/admin.analitica'
+import { Route as AdminKitRouteImport } from './routes/admin.kit'
+import { Route as AdminNuevoNegocioRouteImport } from './routes/admin.nuevo-negocio'
 import { Route as AdminPasesRouteImport } from './routes/admin.pases'
 import { Route as AdminReglasRouteImport } from './routes/admin.reglas'
 
@@ -33,6 +36,11 @@ const CardRoute = CardRouteImport.update({
   path: '/card',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PosRoute = PosRouteImport.update({
   id: '/pos',
   path: '/pos',
@@ -46,6 +54,16 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
 const AdminAnaliticaRoute = AdminAnaliticaRouteImport.update({
   id: '/analitica',
   path: '/analitica',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminKitRoute = AdminKitRouteImport.update({
+  id: '/kit',
+  path: '/kit',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminNuevoNegocioRoute = AdminNuevoNegocioRouteImport.update({
+  id: '/nuevo-negocio',
+  path: '/nuevo-negocio',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminPasesRoute = AdminPasesRouteImport.update({
@@ -63,8 +81,11 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
   '/card': typeof CardRoute
+  '/login': typeof LoginRoute
   '/pos': typeof PosRoute
   '/admin/analitica': typeof AdminAnaliticaRoute
+  '/admin/kit': typeof AdminKitRoute
+  '/admin/nuevo-negocio': typeof AdminNuevoNegocioRoute
   '/admin/pases': typeof AdminPasesRoute
   '/admin/reglas': typeof AdminReglasRoute
   '/admin/': typeof AdminIndexRoute
@@ -72,8 +93,11 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/card': typeof CardRoute
+  '/login': typeof LoginRoute
   '/pos': typeof PosRoute
   '/admin/analitica': typeof AdminAnaliticaRoute
+  '/admin/kit': typeof AdminKitRoute
+  '/admin/nuevo-negocio': typeof AdminNuevoNegocioRoute
   '/admin/pases': typeof AdminPasesRoute
   '/admin/reglas': typeof AdminReglasRoute
   '/admin': typeof AdminIndexRoute
@@ -83,8 +107,11 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
   '/card': typeof CardRoute
+  '/login': typeof LoginRoute
   '/pos': typeof PosRoute
   '/admin/analitica': typeof AdminAnaliticaRoute
+  '/admin/kit': typeof AdminKitRoute
+  '/admin/nuevo-negocio': typeof AdminNuevoNegocioRoute
   '/admin/pases': typeof AdminPasesRoute
   '/admin/reglas': typeof AdminReglasRoute
   '/admin/': typeof AdminIndexRoute
@@ -95,8 +122,11 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/card'
+    | '/login'
     | '/pos'
     | '/admin/analitica'
+    | '/admin/kit'
+    | '/admin/nuevo-negocio'
     | '/admin/pases'
     | '/admin/reglas'
     | '/admin/'
@@ -104,8 +134,11 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/card'
+    | '/login'
     | '/pos'
     | '/admin/analitica'
+    | '/admin/kit'
+    | '/admin/nuevo-negocio'
     | '/admin/pases'
     | '/admin/reglas'
     | '/admin'
@@ -114,8 +147,11 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/card'
+    | '/login'
     | '/pos'
     | '/admin/analitica'
+    | '/admin/kit'
+    | '/admin/nuevo-negocio'
     | '/admin/pases'
     | '/admin/reglas'
     | '/admin/'
@@ -125,6 +161,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRouteWithChildren
   CardRoute: typeof CardRoute
+  LoginRoute: typeof LoginRoute
   PosRoute: typeof PosRoute
 }
 
@@ -151,6 +188,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CardRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/pos': {
       id: '/pos'
       path: '/pos'
@@ -172,6 +216,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAnaliticaRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/kit': {
+      id: '/admin/kit'
+      path: '/kit'
+      fullPath: '/admin/kit'
+      preLoaderRoute: typeof AdminKitRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/nuevo-negocio': {
+      id: '/admin/nuevo-negocio'
+      path: '/nuevo-negocio'
+      fullPath: '/admin/nuevo-negocio'
+      preLoaderRoute: typeof AdminNuevoNegocioRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/pases': {
       id: '/admin/pases'
       path: '/pases'
@@ -191,6 +249,8 @@ declare module '@tanstack/react-router' {
 
 interface AdminRouteChildren {
   AdminAnaliticaRoute: typeof AdminAnaliticaRoute
+  AdminKitRoute: typeof AdminKitRoute
+  AdminNuevoNegocioRoute: typeof AdminNuevoNegocioRoute
   AdminPasesRoute: typeof AdminPasesRoute
   AdminReglasRoute: typeof AdminReglasRoute
   AdminIndexRoute: typeof AdminIndexRoute
@@ -198,6 +258,8 @@ interface AdminRouteChildren {
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminAnaliticaRoute: AdminAnaliticaRoute,
+  AdminKitRoute: AdminKitRoute,
+  AdminNuevoNegocioRoute: AdminNuevoNegocioRoute,
   AdminPasesRoute: AdminPasesRoute,
   AdminReglasRoute: AdminReglasRoute,
   AdminIndexRoute: AdminIndexRoute,
@@ -209,6 +271,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRouteWithChildren,
   CardRoute: CardRoute,
+  LoginRoute: LoginRoute,
   PosRoute: PosRoute,
 }
 export const routeTree = rootRouteImport

@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { BIZ_ORDER, BUSINESSES, type BizId, type BusinessPreset, type StampGoal } from "./businesses";
+import { BIZ_ORDER, BUSINESSES, getBusinessPreset, type BizId, type BusinessPreset, type StampGoal } from "./businesses";
 import { addStamp, clampToGoal, redeem, type Balance, type RedeemResult, type StampResult } from "./loyalty";
 
 export interface Customer {
@@ -28,6 +28,24 @@ export const CUSTOMERS: Customer[] = [
 
 export const HERO_CUSTOMER_ID = "c-001";
 
+export interface MerchantUser {
+  id: string;
+  email: string;
+  name: string;
+  role: "owner" | "manager" | "cashier";
+  bizId: BizId;
+  venueName: string;
+}
+
+export interface StaffMember {
+  id: string;
+  name: string;
+  pin: string; // 4 dígitos
+  role: "cashier" | "manager";
+  active: boolean;
+  createdAt: number;
+}
+
 export interface Rules {
   venue: string;
   goal: StampGoal;
@@ -35,6 +53,9 @@ export interface Rules {
   unitPlural: string;
   reward: string;
   placeId: string;
+  requirePinForPos?: boolean;
+  staff?: StaffMember[];
+  whatsappTemplate?: string;
 }
 
 export type TxnSource = "pos" | "card" | "admin";
@@ -44,6 +65,7 @@ export interface Txn {
   kind: "stamp" | "redeem";
   at: number;
   source: TxnSource;
+  stampedBy?: string;
 }
 
 interface State {
@@ -56,6 +78,7 @@ interface State {
 export const EMPTY_BALANCE: Balance = { stamps: 0, redeemed: 0, lastVisit: 0, lastStampAt: 0 };
 
 const STORAGE_KEY = "volumcards:v1";
+const AUTH_USER_KEY = "volumcards:auth_user";
 const HOUR = 3_600_000;
 
 function presetRules(p: BusinessPreset): Rules {
@@ -95,6 +118,7 @@ function seed(now: number): State {
 
 interface Ctx {
   ready: boolean;
+  user: MerchantUser | null;
   bizId: BizId;
   preset: BusinessPreset;
   rules: Rules;
@@ -102,8 +126,31 @@ interface Ctx {
   balanceOf: (customerId: string) => Balance;
   txns: Txn[];
   setBiz: (id: BizId) => void;
-  stamp: (customerId: string, source: TxnSource, opts?: { enforceCooldown?: boolean }) => StampResult;
-  redeemReward: (customerId: string, source: TxnSource) => RedeemResult;
+  login: (email: string, password?: string) => Promise<{ ok: boolean; error?: string }>;
+  logout: () => void;
+  registerMerchant: (input: {
+    email: string;
+    password?: string;
+    name: string;
+    venue: string;
+    category: string;
+    city: string;
+    unit: string;
+    unitPlural: string;
+    reward: string;
+    goal: StampGoal;
+    placeId?: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  stamp: (
+    customerId: string,
+    source: TxnSource,
+    opts?: { enforceCooldown?: boolean; stampedBy?: string },
+  ) => StampResult;
+  redeemReward: (
+    customerId: string,
+    source: TxnSource,
+    opts?: { stampedBy?: string },
+  ) => RedeemResult;
   updateRules: (patch: Partial<Rules>) => void;
   resetDemo: () => void;
 }
@@ -113,9 +160,19 @@ const VolumContext = createContext<Ctx | null>(null);
 export function VolumProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>(() => seed(0));
   const [ready, setReady] = useState(false);
+  const [user, setUser] = useState<MerchantUser | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = localStorage.getItem(AUTH_USER_KEY);
+      return raw ? (JSON.parse(raw) as MerchantUser) : null;
+    } catch {
+      return null;
+    }
+  });
   const stateRef = useRef(state);
   stateRef.current = state;
 
+  // 1. Inicialización local rápida
   useEffect(() => {
     let next = seed(Date.now());
     try {
@@ -124,13 +181,134 @@ export function VolumProvider({ children }: { children: ReactNode }) {
     } catch {
       /* ignore corrupted storage */
     }
+
+    try {
+      const authRaw = localStorage.getItem(AUTH_USER_KEY);
+      if (authRaw) {
+        const savedUser = JSON.parse(authRaw) as MerchantUser;
+        if (savedUser?.bizId) {
+          next.bizId = savedUser.bizId;
+          setUser(savedUser);
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+
     setState(next);
     setReady(true);
   }, []);
 
+  // 2. Sincronización con el Backend persistente al cargar o cambiar de comercio
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    fetch(`/api/state?bizId=${state.bizId}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.ok && data.state) {
+          setState((s) => ({
+            ...s,
+            rules: { ...s.rules, [data.state.bizId]: data.state.rules },
+            balances: { ...s.balances, [data.state.bizId]: data.state.balances },
+            txns: { ...s.txns, [data.state.bizId]: data.state.txns },
+          }));
+        }
+      })
+      .catch(() => {
+        // En caso de estar offline, se mantiene en memoria/localStorage
+      });
+  }, [state.bizId]);
+
+  // 3. Suscripción Server-Sent Events (SSE) para actualizaciones en vivo entre dispositivos
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.EventSource) return;
+
+    let es: EventSource | null = null;
+    try {
+      es = new EventSource(`/api/events?bizId=${state.bizId}`);
+
+      es.addEventListener("stamp", (e) => {
+        try {
+          const payload = JSON.parse(e.data) as {
+            bizId: BizId;
+            customerId: string;
+            balance: Balance;
+            txn: Txn;
+          };
+          setState((s) => ({
+            ...s,
+            balances: {
+              ...s.balances,
+              [payload.bizId]: {
+                ...s.balances[payload.bizId],
+                [payload.customerId]: payload.balance,
+              },
+            },
+            txns: {
+              ...s.txns,
+              [payload.bizId]: [payload.txn, ...(s.txns[payload.bizId] || [])].slice(0, 40),
+            },
+          }));
+        } catch {
+          // ignore stream parse error
+        }
+      });
+
+      es.addEventListener("redeem", (e) => {
+        try {
+          const payload = JSON.parse(e.data) as {
+            bizId: BizId;
+            customerId: string;
+            balance: Balance;
+            txn: Txn;
+          };
+          setState((s) => ({
+            ...s,
+            balances: {
+              ...s.balances,
+              [payload.bizId]: {
+                ...s.balances[payload.bizId],
+                [payload.customerId]: payload.balance,
+              },
+            },
+            txns: {
+              ...s.txns,
+              [payload.bizId]: [payload.txn, ...(s.txns[payload.bizId] || [])].slice(0, 40),
+            },
+          }));
+        } catch {
+          // ignore stream parse error
+        }
+      });
+
+      es.addEventListener("rules_updated", (e) => {
+        try {
+          const payload = JSON.parse(e.data) as { bizId: BizId; rules: Rules };
+          setState((s) => ({
+            ...s,
+            rules: { ...s.rules, [payload.bizId]: payload.rules },
+          }));
+        } catch {
+          // ignore
+        }
+      });
+    } catch {
+      // EventSource no disponible
+    }
+
+    return () => {
+      es?.close();
+    };
+  }, [state.bizId]);
+
   useEffect(() => {
     if (!ready) return;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // ignore
+    }
   }, [state, ready]);
 
   useEffect(() => {
@@ -140,51 +318,110 @@ export function VolumProvider({ children }: { children: ReactNode }) {
   const setBiz = useCallback((id: BizId) => setState((s) => ({ ...s, bizId: id })), []);
 
   const pushTxn = (s: State, t: Omit<Txn, "id" | "at">, at: number): Txn[] =>
-    [{ ...t, id: `${at}-${Math.random().toString(36).slice(2, 7)}`, at }, ...s.txns[s.bizId]].slice(0, 40);
+    [{ ...t, id: `${at}-${Math.random().toString(36).slice(2, 7)}`, at }, ...(s.txns[s.bizId] || [])].slice(0, 40);
 
   const stamp = useCallback<Ctx["stamp"]>((customerId, source, opts) => {
     const s = stateRef.current;
     const now = Date.now();
-    const b = s.balances[s.bizId][customerId] ?? EMPTY_BALANCE;
-    const res = addStamp(b, s.rules[s.bizId].goal, now, opts);
+    const b = s.balances[s.bizId]?.[customerId] ?? EMPTY_BALANCE;
+    const goal = s.rules[s.bizId]?.goal ?? 8;
+    const res = addStamp(b, goal, now, opts);
     if (res.ok) {
       const next: State = {
         ...s,
-        balances: { ...s.balances, [s.bizId]: { ...s.balances[s.bizId], [customerId]: res.balance } },
-        txns: { ...s.txns, [s.bizId]: pushTxn(s, { customerId, kind: "stamp", source }, now) },
+        balances: { ...s.balances, [s.bizId]: { ...(s.balances[s.bizId] || {}), [customerId]: res.balance } },
+        txns: {
+          ...s.txns,
+          [s.bizId]: pushTxn(s, { customerId, kind: "stamp", source, stampedBy: opts?.stampedBy }, now),
+        },
       };
       stateRef.current = next;
       setState(next);
+
+      // Despachar al backend persistente
+      if (typeof window !== "undefined") {
+        fetch("/api/pos/stamp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            bizId: s.bizId,
+            customerId,
+            source,
+            enforceCooldown: opts?.enforceCooldown,
+            stampedBy: opts?.stampedBy,
+          }),
+        }).catch(() => {});
+      }
     }
     return res;
   }, []);
 
-  const redeemReward = useCallback<Ctx["redeemReward"]>((customerId, source) => {
+  const redeemReward = useCallback<Ctx["redeemReward"]>((customerId, source, opts) => {
     const s = stateRef.current;
     const now = Date.now();
-    const b = s.balances[s.bizId][customerId] ?? EMPTY_BALANCE;
-    const res = redeem(b, s.rules[s.bizId].goal, now);
+    const b = s.balances[s.bizId]?.[customerId] ?? EMPTY_BALANCE;
+    const goal = s.rules[s.bizId]?.goal ?? 8;
+    const res = redeem(b, goal, now);
     if (res.ok) {
       const next: State = {
         ...s,
-        balances: { ...s.balances, [s.bizId]: { ...s.balances[s.bizId], [customerId]: res.balance } },
-        txns: { ...s.txns, [s.bizId]: pushTxn(s, { customerId, kind: "redeem", source }, now) },
+        balances: { ...s.balances, [s.bizId]: { ...(s.balances[s.bizId] || {}), [customerId]: res.balance } },
+        txns: {
+          ...s.txns,
+          [s.bizId]: pushTxn(s, { customerId, kind: "redeem", source, stampedBy: opts?.stampedBy }, now),
+        },
       };
       stateRef.current = next;
       setState(next);
+
+      // Despachar al backend persistente
+      if (typeof window !== "undefined") {
+        fetch("/api/pos/redeem", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            bizId: s.bizId,
+            customerId,
+            source,
+            stampedBy: opts?.stampedBy,
+          }),
+        }).catch(() => {});
+      }
     }
     return res;
   }, []);
 
   const updateRules = useCallback((patch: Partial<Rules>) => {
     setState((s) => {
-      const rules = { ...s.rules[s.bizId], ...patch };
+      const current = s.rules[s.bizId] ?? {
+        venue: "Mi Negocio",
+        goal: 8,
+        unit: "Consumo",
+        unitPlural: "Consumos",
+        reward: "Premio de Fidelidad",
+        placeId: `ChIJ-${s.bizId}`,
+      };
+      const rules = { ...current, ...patch };
+      const currentBizBalances = s.balances[s.bizId] || {};
       const clamped = Object.fromEntries(
-        Object.entries(s.balances[s.bizId]).map(([cid, b]) => [
+        Object.entries(currentBizBalances).map(([cid, b]) => [
           cid,
           { ...b, stamps: clampToGoal(b.stamps, rules.goal) },
         ]),
       );
+
+      // Despachar al backend persistente
+      if (typeof window !== "undefined") {
+        fetch("/api/admin/rules", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            bizId: s.bizId,
+            patch,
+          }),
+        }).catch(() => {});
+      }
+
       return {
         ...s,
         rules: { ...s.rules, [s.bizId]: rules },
@@ -197,22 +434,161 @@ export function VolumProvider({ children }: { children: ReactNode }) {
     setState((s) => ({ ...seed(Date.now()), bizId: s.bizId }));
   }, []);
 
+  const login = useCallback(async (email: string, password?: string) => {
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json();
+      if (data?.ok && data.merchant) {
+        setUser(data.merchant);
+        setState((s) => ({ ...s, bizId: data.merchant.bizId }));
+        if (typeof window !== "undefined") {
+          localStorage.setItem(AUTH_USER_KEY, JSON.stringify(data.merchant));
+        }
+        return { ok: true };
+      }
+      return { ok: false, error: data?.error || "Error al iniciar sesión" };
+    } catch (err: any) {
+      return { ok: false, error: err.message || "Error de conexión con el servidor" };
+    }
+  }, []);
+
+  const logout = useCallback(() => {
+    setUser(null);
+    if (typeof window !== "undefined") {
+      localStorage.removeItem(AUTH_USER_KEY);
+    }
+  }, []);
+
+  const registerMerchant = useCallback(
+    async (input: {
+      email: string;
+      password?: string;
+      name: string;
+      venue: string;
+      category: string;
+      city: string;
+      unit: string;
+      unitPlural: string;
+      reward: string;
+      goal: StampGoal;
+      placeId?: string;
+    }) => {
+      try {
+        const res = await fetch("/api/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(input),
+        });
+        const data = await res.json();
+        if (data?.ok && data.merchant) {
+          const newBizId = data.merchant.bizId;
+          const newRules: Rules = data.business?.rules ?? {
+            venue: input.venue,
+            goal: input.goal,
+            unit: input.unit,
+            unitPlural: input.unitPlural,
+            reward: input.reward,
+            placeId: input.placeId || `ChIJ-${newBizId}`,
+          };
+          const initialBalance = {
+            [HERO_CUSTOMER_ID]: {
+              stamps: Math.max(0, newRules.goal - 2),
+              redeemed: 1,
+              lastVisit: Date.now() - 3600000,
+              lastStampAt: 0,
+            },
+          };
+          const initialTxn: Txn = {
+            id: `init-${Date.now()}`,
+            customerId: HERO_CUSTOMER_ID,
+            kind: "stamp",
+            at: Date.now() - 3600000,
+            source: "admin",
+          };
+
+          setUser(data.merchant);
+          setState((s) => ({
+            ...s,
+            bizId: newBizId,
+            rules: { ...s.rules, [newBizId]: newRules },
+            balances: { ...s.balances, [newBizId]: initialBalance },
+            txns: { ...s.txns, [newBizId]: [initialTxn] },
+          }));
+
+          if (typeof window !== "undefined") {
+            localStorage.setItem(AUTH_USER_KEY, JSON.stringify(data.merchant));
+          }
+          return { ok: true };
+        }
+        return { ok: false, error: data?.error || "Error al registrar el negocio" };
+      } catch (err: any) {
+        return { ok: false, error: err.message || "Error de conexión" };
+      }
+    },
+    []
+  );
+
+  const currentRules: Rules = state.rules[state.bizId] ?? {
+    venue: user?.venueName || "Mi Negocio",
+    goal: 8,
+    unit: "Consumo",
+    unitPlural: "Consumos",
+    reward: "1 Premio de Fidelidad",
+    placeId: `ChIJ-${state.bizId}`,
+  };
+
+  const currentBalances = state.balances[state.bizId] ?? {
+    [HERO_CUSTOMER_ID]: {
+      stamps: 6,
+      redeemed: 1,
+      lastVisit: Date.now() - 3600000,
+      lastStampAt: 0,
+    },
+  };
+
+  const currentTxns = state.txns[state.bizId] ?? [];
+  const currentPreset = getBusinessPreset(state.bizId, currentRules, user?.venueName);
+
   const value = useMemo<Ctx>(
     () => ({
       ready,
+      user,
       bizId: state.bizId,
-      preset: BUSINESSES[state.bizId],
-      rules: state.rules[state.bizId],
-      balances: state.balances[state.bizId],
-      balanceOf: (id: string) => state.balances[state.bizId][id] ?? EMPTY_BALANCE,
-      txns: state.txns[state.bizId],
+      preset: currentPreset,
+      rules: currentRules,
+      balances: currentBalances,
+      balanceOf: (id: string) => currentBalances[id] ?? EMPTY_BALANCE,
+      txns: currentTxns,
       setBiz,
+      login,
+      logout,
+      registerMerchant,
       stamp,
       redeemReward,
       updateRules,
       resetDemo,
     }),
-    [ready, state, setBiz, stamp, redeemReward, updateRules, resetDemo],
+    [
+      ready,
+      user,
+      state.bizId,
+      currentPreset,
+      currentRules,
+      currentBalances,
+      currentTxns,
+      setBiz,
+      login,
+      logout,
+      registerMerchant,
+      stamp,
+      redeemReward,
+      updateRules,
+      resetDemo,
+    ],
   );
 
   return <VolumContext.Provider value={value}>{children}</VolumContext.Provider>;
@@ -240,4 +616,45 @@ export function ago(ts: number, now: number | null) {
 
 export function passSerial(bizId: BizId, customerId: string) {
   return `VC-${bizId.slice(0, 3).toUpperCase()}-${customerId.replace("c-", "")}7`;
+}
+
+export function getWhatsAppLoyaltyUrl(params: {
+  phone: string;
+  customerName: string;
+  venue: string;
+  stamps: number;
+  goal: number;
+  reward: string;
+  unitPlural: string;
+  cardUrl?: string;
+}): string {
+  const cleanPhone = params.phone.replace(/[^0-9]/g, "");
+  const isTargetComplete = params.stamps >= params.goal;
+  const remaining = Math.max(0, params.goal - params.stamps);
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://volumcards.com";
+  const url = params.cardUrl || `${origin}/card`;
+
+  const text = isTargetComplete
+    ? `🎉 *¡Felicidades, ${params.customerName}!* Tu tarjeta de lealtad en *${params.venue}* está COMPLETA (${params.stamps}/${params.goal} ${params.unitPlural}).\n\n🏆 *¡Has ganado: ${params.reward}!*\nPresenta tu tarjeta en tu próxima visita para canjear tu premio.\n\n📲 Ver tarjeta en vivo:\n${url}`
+    : `👋 *¡Hola ${params.customerName}!* Acumulaste un nuevo sello en *${params.venue}*.\n\n⭐ *Progreso:* ${params.stamps}/${params.goal} ${params.unitPlural}.\n✨ *Te faltan:* solo ${remaining} para ganar tu *${params.reward}*.\n\n📲 Ver tarjeta en vivo:\n${url}`;
+
+  return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`;
+}
+
+export function getWhatsAppReactivationUrl(params: {
+  phone: string;
+  customerName: string;
+  venue: string;
+  stamps: number;
+  goal: number;
+  reward: string;
+  unitPlural: string;
+  cardUrl?: string;
+}): string {
+  const cleanPhone = params.phone.replace(/[^0-9]/g, "");
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://volumcards.com";
+  const url = params.cardUrl || `${origin}/card`;
+
+  const text = `👋 *¡Hola ${params.customerName}!* Te extrañamos en *${params.venue}*.\n\nTienes *${params.stamps} sellos* acumulados esperando por ti. ¡Visítanos pronto para completar tu tarjeta y llevarte tu *${params.reward}* 🎁!\n\n📲 Consulta tus sellos aquí:\n${url}`;
+  return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`;
 }

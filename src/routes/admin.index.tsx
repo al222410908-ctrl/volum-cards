@@ -21,16 +21,16 @@ export const Route = createFileRoute("/admin/")({
 });
 
 function Overview() {
-  const { rules, txns, preset } = useVolum();
+  const { rules, txns = [], preset } = useVolum();
   const now = useNow(15_000);
-  const live = txns.filter((t) => !t.id.startsWith("seed"));
+  const live = (txns || []).filter((t) => !t.id.startsWith("seed"));
   const liveStamps = live.filter((t) => t.kind === "stamp").length;
   const liveRedeems = live.filter((t) => t.kind === "redeem").length;
 
   return (
     <div className="mx-auto max-w-6xl">
       <PageHead
-        kicker={`${preset.category} · ${rules.venue}`}
+        kicker={`${preset?.category || "Comercio Local"} · ${rules?.venue || "Mi Negocio"}`}
         title="Resumen"
         aside={<span className="label-mono">Actualizado {now ? "en vivo" : "—"}</span>}
       />
@@ -44,7 +44,7 @@ function Overview() {
 
       <section className="grid gap-3 lg:grid-cols-[1fr_1fr_1.1fr]">
         <AttributionBars />
-        <GoogleProfileCard placeId={rules.placeId} venue={rules.venue} />
+        <GoogleProfileCard placeId={rules?.placeId || ""} venue={rules?.venue || "Mi Negocio"} />
         <div className="surface rounded-2xl p-5">
           <div className="flex items-center justify-between">
             <span className="label-mono">Actividad reciente</span>
@@ -53,18 +53,23 @@ function Overview() {
             </Link>
           </div>
           <ol className="mt-3 divide-y divide-hairline">
-            {txns.slice(0, 6).map((t) => (
+            {(txns || []).slice(0, 6).map((t) => (
               <li key={t.id} className="flex items-center gap-3 py-2.5">
                 <span
                   className={cn(
                     "grid size-6 place-items-center rounded",
-                    t.kind === "redeem" ? "bg-gold text-gold-foreground" : "bg-graphite-2 text-stamp",
+                    t.kind === "stamp" ? "bg-stamp/15 text-stamp" : "bg-brand/15 text-brand",
                   )}
                 >
-                  {t.kind === "redeem" ? <Gift className="size-3" /> : <Plus className="size-3" strokeWidth={3} />}
+                  {t.kind === "stamp" ? <Plus className="size-3.5" /> : <Gift className="size-3.5" />}
                 </span>
-                <span className="flex-1 truncate text-sm">{customerById(t.customerId)?.name}</span>
-                <span className="num text-xs text-muted-foreground">{ago(t.at, now)}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-medium">{customerById(t.customerId)?.name ?? t.customerId}</div>
+                  <div className="label-mono !text-[10px]">
+                    {t.kind === "stamp" ? "+1 sello validado" : "Premio canjeado"} · {t.source}
+                  </div>
+                </div>
+                <time className="label-mono shrink-0 !text-[10px]">{ago(t.at, now)}</time>
               </li>
             ))}
           </ol>

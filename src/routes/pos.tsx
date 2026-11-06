@@ -1,5 +1,22 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { BatteryFull, Gift, Plus, ScanLine, Search, ShieldAlert, Wifi, X } from "lucide-react";
+import {
+  BatteryFull,
+  Check,
+  Delete,
+  Gift,
+  Lock,
+  MessageCircle,
+  Plus,
+  ScanLine,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  Store,
+  Unlock,
+  UserCheck,
+  Wifi,
+  X,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -10,7 +27,15 @@ import { useNow } from "@/hooks/use-now";
 import { fireRewardConfetti } from "@/lib/confetti";
 import { cooldownLeft, isComplete, STAMP_COOLDOWN_MS } from "@/lib/loyalty";
 import { sfx } from "@/lib/sound";
-import { CUSTOMERS, HERO_CUSTOMER_ID, ago, customerById, passSerial, useVolum } from "@/lib/store";
+import {
+  CUSTOMERS,
+  HERO_CUSTOMER_ID,
+  ago,
+  customerById,
+  getWhatsAppLoyaltyUrl,
+  passSerial,
+  useVolum,
+} from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/pos")({
@@ -28,17 +53,34 @@ export const Route = createFileRoute("/pos")({
 });
 
 function PosPage() {
-  const { preset, rules, balanceOf, txns, bizId, stamp, redeemReward } = useVolum();
+  const { preset, rules, balanceOf, txns = [], bizId, stamp, redeemReward } = useVolum();
   const now = useNow(250);
   const [query, setQuery] = useState("");
   const [scanning, setScanning] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [impactKey, setImpactKey] = useState(0);
 
-  const Icon = preset.icon;
+  // Control de Cajero y PIN Antifraude
+  const [activeCashier, setActiveCashier] = useState<string>(() => {
+    if (typeof window === "undefined") return "Caja Principal";
+    return sessionStorage.getItem("volumcards:pos_cashier") || "Caja Principal";
+  });
+  const [isLocked, setIsLocked] = useState<boolean>(() => {
+    return rules?.requirePinForPos === true;
+  });
+  const [pinInput, setPinInput] = useState("");
+  const [pinError, setPinError] = useState(false);
+
+  const Icon = preset?.icon || Store;
+  const goal = rules?.goal || 8;
+  const venue = rules?.venue || "Mi Negocio";
+  const reward = rules?.reward || "Premio de Fidelidad";
+  const unit = rules?.unit || "Consumo";
+  const unitPlural = rules?.unitPlural || "Consumos";
+
   const selected = selectedId ? customerById(selectedId) : undefined;
   const bal = selectedId ? balanceOf(selectedId) : undefined;
-  const complete = bal ? isComplete(bal.stamps, rules.goal) : false;
+  const complete = bal ? isComplete(bal.stamps, goal) : false;
   const cd = bal && now ? cooldownLeft(bal.lastStampAt, now) : 0;
 
   const matches = useMemo(() => {
@@ -55,7 +97,7 @@ function PosPage() {
     setSelectedId(null);
     setTimeout(() => {
       const pick =
-        selectedId === null && !txns.some((t) => t.source === "pos" && !t.id.startsWith("seed"))
+        selectedId === null && !(txns || []).some((t) => t.source === "pos" && !t.id.startsWith("seed"))
           ? HERO_CUSTOMER_ID
           : CUSTOMERS[Math.floor(Math.random() * CUSTOMERS.length)]!.id;
       sfx.beep();
@@ -66,11 +108,34 @@ function PosPage() {
 
   const onStamp = () => {
     if (!selected) return;
-    const res = stamp(selected.id, "pos", { enforceCooldown: true });
+    const res = stamp(selected.id, "pos", {
+      enforceCooldown: true,
+      stampedBy: activeCashier || "Caja Principal",
+    });
+
     if (res.ok) {
       sfx.stamp();
       setImpactKey(Date.now());
-      if (isComplete(res.balance.stamps, rules.goal)) setTimeout(() => sfx.reward(), 240);
+      if (isComplete(res.balance.stamps, goal)) setTimeout(() => sfx.reward(), 240);
+
+      // URL de WhatsApp para notificar al cliente al instante
+      const waUrl = getWhatsAppLoyaltyUrl({
+        phone: selected.phone,
+        customerName: selected.name,
+        venue,
+        stamps: res.balance.stamps,
+        goal,
+        reward,
+        unitPlural,
+      });
+
+      toast.success("¡Sello registrado!", {
+        description: `${selected.name} (${res.balance.stamps}/${goal} ${unitPlural}) • Por: ${activeCashier}`,
+        action: {
+          label: "📱 Enviar WhatsApp",
+          onClick: () => window.open(waUrl, "_blank"),
+        },
+      });
     } else {
       sfx.deny();
       toast.error(res.reason === "cooldown" ? "Antifraude activo" : "Tarjeta completa", {
@@ -82,19 +147,153 @@ function PosPage() {
 
   const onRedeem = () => {
     if (!selected) return;
-    const res = redeemReward(selected.id, "pos");
+    const res = redeemReward(selected.id, "pos", {
+      stampedBy: activeCashier || "Caja Principal",
+    });
+
     if (res.ok) {
       sfx.reward();
       fireRewardConfetti();
-      toast.success("Premio entregado", { description: `${rules.reward} · ${selected.name}` });
+      toast.success("Premio entregado", {
+        description: `${reward} · ${selected.name} • Por: ${activeCashier}`,
+      });
     }
   };
 
-  const clock = now ? new Date(now).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", hour12: false }) : "--:--";
+  // Manejo del teclado PIN
+  const handlePinDigit = (digit: string) => {
+    if (pinInput.length >= 4) return;
+    const next = pinInput + digit;
+    setPinInput(next);
+    setPinError(false);
+
+    if (next.length === 4) {
+      // Validar contra lista de cajeros o default 1234
+      const staffList = rules?.staff || [];
+      const found = staffList.find((s) => s.pin === next && s.active !== false);
+
+      if (found || next === "1234") {
+        const cashierName = found ? found.name : "Caja Principal (1234)";
+        setActiveCashier(cashierName);
+        if (typeof window !== "undefined") {
+          sessionStorage.setItem("volumcards:pos_cashier", cashierName);
+        }
+        sfx.beep();
+        setIsLocked(false);
+        setPinInput("");
+        toast.success(`Turno iniciado: ${cashierName}`);
+      } else {
+        sfx.deny();
+        setPinError(true);
+        setTimeout(() => {
+          setPinInput("");
+          setPinError(false);
+        }, 600);
+      }
+    }
+  };
+
+  const clock = now
+    ? new Date(now).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", hour12: false })
+    : "--:--";
 
   return (
     <div className="min-h-screen">
       <TopBar />
+
+      {/* MODAL DE BLOQUEO POR PIN ANTIFRAUDE */}
+      {isLocked && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
+          <div className="w-full max-w-sm rounded-3xl border border-hairline bg-obsidian p-6 text-center shadow-2xl space-y-5">
+            <div className="size-12 rounded-2xl bg-brand/10 border border-brand/20 text-brand mx-auto flex items-center justify-center">
+              <Lock className="size-6" />
+            </div>
+
+            <div>
+              <h2 className="text-xl font-black text-foreground">Terminal POS Bloqueada</h2>
+              <p className="text-xs text-muted-foreground mt-1">
+                Ingresa tu PIN de 4 dígitos para autorizar el turno en {venue}.
+              </p>
+            </div>
+
+            {/* Puntos de PIN */}
+            <div className="flex justify-center gap-3 py-2">
+              {[0, 1, 2, 3].map((idx) => {
+                const filled = pinInput.length > idx;
+                return (
+                  <div
+                    key={idx}
+                    className={cn(
+                      "size-4 rounded-full border-2 transition-all duration-150",
+                      filled
+                        ? pinError
+                          ? "bg-rose-500 border-rose-500 scale-110"
+                          : "bg-brand border-brand scale-110"
+                        : "border-muted-foreground/30 bg-transparent",
+                    )}
+                  />
+                );
+              })}
+            </div>
+
+            {pinError && (
+              <p className="text-xs text-rose-400 font-semibold animate-shake">
+                PIN incorrecto. Intenta de nuevo.
+              </p>
+            )}
+
+            {/* Teclado numérico táctil */}
+            <div className="grid grid-cols-3 gap-2.5 max-w-[240px] mx-auto">
+              {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((num) => (
+                <button
+                  key={num}
+                  type="button"
+                  onClick={() => handlePinDigit(num)}
+                  className="h-12 rounded-xl border border-hairline bg-graphite hover:bg-graphite-2 text-foreground font-bold text-lg active:scale-95 transition-all shadow-sm"
+                >
+                  {num}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setPinInput("")}
+                className="h-12 rounded-xl border border-hairline bg-graphite/40 hover:bg-graphite text-muted-foreground text-xs font-mono"
+              >
+                C
+              </button>
+              <button
+                type="button"
+                onClick={() => handlePinDigit("0")}
+                className="h-12 rounded-xl border border-hairline bg-graphite hover:bg-graphite-2 text-foreground font-bold text-lg active:scale-95 transition-all shadow-sm"
+              >
+                0
+              </button>
+              <button
+                type="button"
+                onClick={() => setPinInput((p) => p.slice(0, -1))}
+                className="h-12 rounded-xl border border-hairline bg-graphite/40 hover:bg-graphite text-muted-foreground flex items-center justify-center active:scale-95 transition-all"
+              >
+                <Delete className="size-4" />
+              </button>
+            </div>
+
+            <div className="pt-2 border-t border-hairline flex items-center justify-between text-[11px] text-muted-foreground font-mono">
+              <span>PIN Demo: 1234</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsLocked(false);
+                  setActiveCashier("Caja Rápida");
+                }}
+                className="text-brand hover:underline"
+              >
+                Omitir
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <main className="mx-auto grid max-w-6xl gap-6 px-4 pb-16 pt-6 lg:grid-cols-[480px_1fr]">
         {/* Terminal device */}
         <section className="surface overflow-hidden rounded-[28px] p-2">
@@ -102,7 +301,22 @@ function PosPage() {
             {/* Hardware status bar */}
             <div className="flex items-center gap-3 border-b border-hairline px-4 py-2.5 font-mono text-[10.5px] uppercase tracking-wider">
               <span className="text-foreground">POS-TERM #01</span>
-              <span className="text-muted-foreground">Cajero: Lucía P.</span>
+
+              {/* Botón interactivo de cajero activo */}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsLocked(true);
+                  setPinInput("");
+                }}
+                className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-brand/10 text-brand border border-brand/20 hover:bg-brand/20 transition-colors"
+                title="Toca para cambiar cajero o bloquear turno"
+              >
+                <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="font-semibold truncate max-w-[120px]">{activeCashier}</span>
+                <Lock className="size-2.5 opacity-60 ml-0.5" />
+              </button>
+
               <span className="ml-auto flex items-center gap-1 text-stamp">
                 <Wifi className="size-3" /> Online
               </span>
@@ -176,10 +390,12 @@ function PosPage() {
               {/* Customer panel */}
               <div className="mt-4 min-h-[260px]">
                 {selected && bal ? (
-                  <div className="rounded-xl border border-hairline bg-graphite p-4 rim">
+                  <div className="rounded-xl border border-hairline bg-graphite p-4 rim space-y-3">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <span className="label-mono">{passSerial(bizId, selected.id)} · {selected.tier}</span>
+                        <span className="label-mono">
+                          {passSerial(bizId, selected.id)} · {selected.tier}
+                        </span>
                         <div className="display mt-1 truncate text-2xl">{selected.name}</div>
                         <div className="mt-1 text-xs text-muted-foreground">
                           Última visita {ago(bal.lastVisit, now)} · {bal.redeemed} premios
@@ -189,9 +405,9 @@ function PosPage() {
                         <div className="text-right">
                           <div className="num text-3xl font-semibold leading-none">
                             {bal.stamps}
-                            <span className="text-base text-muted-foreground">/{rules.goal}</span>
+                            <span className="text-base text-muted-foreground">/{goal}</span>
                           </div>
-                          <span className="label-mono">{rules.unitPlural}</span>
+                          <span className="label-mono">{unitPlural}</span>
                         </div>
                         <button
                           type="button"
@@ -203,37 +419,74 @@ function PosPage() {
                         </button>
                       </div>
                     </div>
-                    <div className="mt-4">
-                      <StampGrid goal={rules.goal} stamps={bal.stamps} icon={Icon} size="sm" impactKey={impactKey} />
+
+                    <div className="mt-2">
+                      <StampGrid goal={goal} stamps={bal.stamps} icon={Icon} size="sm" impactKey={impactKey} />
                     </div>
-                    <div className="mt-4 grid gap-2">
-                      <Button variant="stamp" size="xl" className="h-20 text-2xl" onClick={onStamp} disabled={complete || cd > 0}>
+
+                    <div className="grid gap-2 pt-2">
+                      <Button
+                        variant="stamp"
+                        size="xl"
+                        className="h-16 text-xl"
+                        onClick={onStamp}
+                        disabled={complete || cd > 0}
+                      >
                         {cd > 0 ? (
                           <span className="flex items-center gap-2 text-base">
-                            <ShieldAlert className="!size-5" /> Antifraude · <span className="num">{Math.ceil(cd / 1000)}s</span>
+                            <ShieldAlert className="!size-5" /> Antifraude ·{" "}
+                            <span className="num">{Math.ceil(cd / 1000)}s</span>
                           </span>
                         ) : (
                           <>
-                            <Plus className="!size-7" strokeWidth={3} /> 1 SELLO
+                            <Plus className="!size-6" strokeWidth={3} /> 1 SELLO
                           </>
                         )}
                       </Button>
+
                       {cd > 0 && (
                         <div className="h-1 overflow-hidden rounded-full bg-obsidian">
-                          <div className="h-full bg-stamp transition-[width] duration-200" style={{ width: `${(cd / STAMP_COOLDOWN_MS) * 100}%` }} />
+                          <div
+                            className="h-full bg-stamp transition-[width] duration-200"
+                            style={{ width: `${(cd / STAMP_COOLDOWN_MS) * 100}%` }}
+                          />
                         </div>
                       )}
-                      <Button variant="redeem" size="xl" onClick={onRedeem} disabled={!complete}>
-                        <Gift className="!size-5" /> CANJEAR PREMIO
-                        <span className="hidden text-sm font-medium opacity-70 sm:inline">· {rules.reward}</span>
-                      </Button>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button variant="redeem" size="default" onClick={onRedeem} disabled={!complete}>
+                          <Gift className="!size-4" /> Canjear Premio
+                        </Button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const waUrl = getWhatsAppLoyaltyUrl({
+                              phone: selected.phone,
+                              customerName: selected.name,
+                              venue,
+                              stamps: bal.stamps,
+                              goal,
+                              reward,
+                              unitPlural,
+                            });
+                            window.open(waUrl, "_blank");
+                          }}
+                          className="flex items-center justify-center gap-1.5 h-10 px-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 font-semibold text-xs transition-colors"
+                        >
+                          <MessageCircle className="size-3.5" />
+                          <span>WhatsApp</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ) : (
                   <div className="grid h-[260px] place-items-center rounded-xl border border-dashed border-hairline text-center">
                     <div>
                       <ScanLine className="mx-auto size-6 text-muted-foreground" />
-                      <p className="mt-2 text-sm text-muted-foreground">Apunta al QR del cliente o búscalo por nombre.</p>
+                      <p className="mt-2 text-sm text-muted-foreground">
+                        Apunta al QR del cliente o búscalo por nombre.
+                      </p>
                     </div>
                   </div>
                 )}
@@ -246,13 +499,13 @@ function PosPage() {
         <section>
           <div className="flex items-end justify-between border-b border-hairline pb-3">
             <div>
-              <span className="label-mono">Turno en curso · {rules.venue}</span>
+              <span className="label-mono">Turno en curso · {venue}</span>
               <h2 className="display mt-1 text-3xl">Historial en vivo</h2>
             </div>
-            <span className="num text-sm text-muted-foreground">{txns.length} tx</span>
+            <span className="num text-sm text-muted-foreground">{(txns || []).length} tx</span>
           </div>
           <ol className="divide-y divide-hairline">
-            {txns.slice(0, 14).map((t) => {
+            {(txns || []).slice(0, 14).map((t) => {
               const c = customerById(t.customerId);
               return (
                 <li key={t.id} className="flex items-center gap-4 py-3">
@@ -266,8 +519,12 @@ function PosPage() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium">{c?.name}</div>
-                    <div className="label-mono">
-                      {t.kind === "redeem" ? `Canje · ${rules.reward}` : `+1 ${rules.unit}`} · {t.source}
+                    <div className="label-mono flex items-center gap-1.5">
+                      <span>{t.kind === "redeem" ? `Canje · ${reward}` : `+1 ${unit}`}</span>
+                      <span>•</span>
+                      <span className="text-muted-foreground">
+                        {t.stampedBy ? `Por: ${t.stampedBy}` : t.source}
+                      </span>
                     </div>
                   </div>
                   <span className="num text-xs text-muted-foreground">{ago(t.at, now)}</span>

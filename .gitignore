@@ -16,6 +16,10 @@ dist-ssr
 .nitro
 *.local
 
+# Next.js & Vercel build caches
+.next/
+.vercel/
+
 # Wrangler / Cloudflare
 .wrangler/
 .dev.vars
