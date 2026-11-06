@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { BIZ_ORDER, BUSINESSES, getBusinessPreset, type BizId, type BusinessPreset, type StampGoal } from "./businesses";
 import { addStamp, clampToGoal, redeem, type Balance, type RedeemResult, type StampResult } from "./loyalty";
+import { supabase } from "./supabase";
 
 export interface Customer {
   id: string;
@@ -208,7 +209,135 @@ export function VolumProvider({ children }: { children: ReactNode }) {
     setReady(true);
   }, []);
 
-  // 2. Sincronización con el Backend persistente al cargar o cambiar de comercio
+  // 2. Sincronización en Tiempo Real con Supabase (Carga inicial y WebSockets multi-dispositivo)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    // A. Cargar balances existentes desde Supabase
+    supabase
+      .from("balances")
+      .select("*")
+      .eq("biz_id", state.bizId)
+      .then(({ data, error }) => {
+        if (!error && data && data.length > 0) {
+          const loaded: Record<string, Balance> = {};
+          data.forEach((row: any) => {
+            loaded[row.customer_id] = {
+              stamps: Number(row.stamps) || 0,
+              redeemed: Number(row.redeemed) || 0,
+              lastVisit: Number(row.last_visit) || Date.now(),
+              lastStampAt: Number(row.last_stamp_at) || 0,
+            };
+          });
+          setState((s) => ({
+            ...s,
+            balances: {
+              ...s.balances,
+              [state.bizId]: {
+                ...s.balances[state.bizId],
+                ...loaded,
+              },
+            },
+          }));
+        }
+      })
+      .catch(() => {});
+
+    // B. Cargar transacciones recientes desde Supabase
+    supabase
+      .from("transactions")
+      .select("*")
+      .eq("biz_id", state.bizId)
+      .order("at", { ascending: false })
+      .limit(40)
+      .then(({ data, error }) => {
+        if (!error && data && data.length > 0) {
+          const loadedTxns: Txn[] = data.map((row: any) => ({
+            id: row.id,
+            customerId: row.customer_id,
+            kind: row.kind,
+            at: Number(row.at) || Date.now(),
+            source: row.source || "pos",
+            cashier: row.cashier,
+          }));
+          setState((s) => ({
+            ...s,
+            txns: {
+              ...s.txns,
+              [state.bizId]: loadedTxns,
+            },
+          }));
+        }
+      })
+      .catch(() => {});
+
+    // C. Suscripción Realtime por WebSockets (Cuando la PC sella, el CELULAR recibe el cambio al instante)
+    const channel = supabase
+      .channel(`rt_volum_${state.bizId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "balances",
+          filter: `biz_id=eq.${state.bizId}`,
+        },
+        (payload: any) => {
+          const row = payload.new;
+          if (!row || !row.customer_id) return;
+          setState((s) => ({
+            ...s,
+            balances: {
+              ...s.balances,
+              [state.bizId]: {
+                ...s.balances[state.bizId],
+                [row.customer_id]: {
+                  stamps: Number(row.stamps) || 0,
+                  redeemed: Number(row.redeemed) || 0,
+                  lastVisit: Number(row.last_visit) || Date.now(),
+                  lastStampAt: Number(row.last_stamp_at) || 0,
+                },
+              },
+            },
+          }));
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "transactions",
+          filter: `biz_id=eq.${state.bizId}`,
+        },
+        (payload: any) => {
+          const row = payload.new;
+          if (!row) return;
+          const newTxn: Txn = {
+            id: row.id,
+            customerId: row.customer_id,
+            kind: row.kind,
+            at: Number(row.at) || Date.now(),
+            source: row.source || "pos",
+            cashier: row.cashier,
+          };
+          setState((s) => ({
+            ...s,
+            txns: {
+              ...s.txns,
+              [state.bizId]: [newTxn, ...(s.txns[state.bizId] || []).filter((t) => t.id !== newTxn.id)].slice(0, 40),
+            },
+          }));
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [state.bizId]);
+
+  // 3. Sincronización con el Backend persistente al cargar o cambiar de comercio
   useEffect(() => {
     if (typeof window === "undefined") return;
 
@@ -449,6 +578,38 @@ export function VolumProvider({ children }: { children: ReactNode }) {
             stampedBy: opts?.stampedBy,
           }),
         }).catch(() => {});
+
+        // Sincronizar en tiempo real con Supabase (para que el celular del cliente lo vea al instante)
+        try {
+          supabase
+            .from("balances")
+            .upsert({
+              id: `${s.bizId}:${customerId}`,
+              biz_id: s.bizId,
+              customer_id: customerId,
+              stamps: res.balance.stamps,
+              redeemed: res.balance.redeemed,
+              last_visit: res.balance.lastVisit,
+              last_stamp_at: res.balance.lastStampAt,
+            })
+            .then(() => {});
+
+          const txnItem = next.txns[s.bizId]?.[0];
+          if (txnItem) {
+            supabase
+              .from("transactions")
+              .upsert({
+                id: txnItem.id,
+                biz_id: s.bizId,
+                customer_id: customerId,
+                kind: "stamp",
+                source,
+                cashier: "Caja Principal",
+                at: txnItem.at,
+              })
+              .then(() => {});
+          }
+        } catch {}
       }
     }
     return res;
@@ -499,6 +660,38 @@ export function VolumProvider({ children }: { children: ReactNode }) {
             stampedBy: opts?.stampedBy,
           }),
         }).catch(() => {});
+
+        // Sincronizar en tiempo real con Supabase
+        try {
+          supabase
+            .from("balances")
+            .upsert({
+              id: `${s.bizId}:${customerId}`,
+              biz_id: s.bizId,
+              customer_id: customerId,
+              stamps: res.balance.stamps,
+              redeemed: res.balance.redeemed,
+              last_visit: res.balance.lastVisit,
+              last_stamp_at: res.balance.lastStampAt,
+            })
+            .then(() => {});
+
+          const txnItem = next.txns[s.bizId]?.[0];
+          if (txnItem) {
+            supabase
+              .from("transactions")
+              .upsert({
+                id: txnItem.id,
+                biz_id: s.bizId,
+                customer_id: customerId,
+                kind: "redeem",
+                source,
+                cashier: "Caja Principal",
+                at: txnItem.at,
+              })
+              .then(() => {});
+          }
+        } catch {}
       }
     }
     return res;
