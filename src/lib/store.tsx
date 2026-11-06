@@ -974,15 +974,94 @@ export function useVolum() {
   return ctx;
 }
 
-export function customerById(id: string): Customer {
-  return (
-    CUSTOMERS.find((c) => c.id === id) ?? {
-      id,
-      name: "Cliente Frecuente",
-      phone: "+52 55 0000 0000",
-      tier: "Silver",
+export const CUSTOM_CUSTOMERS_KEY = "volumcards:custom_customers";
+export const CUSTOMER_PROFILE_KEY = "volumcards:customer_profile";
+
+export function getAllCustomers(): Customer[] {
+  let custom: Customer[] = [];
+  if (typeof window !== "undefined") {
+    try {
+      const raw = localStorage.getItem(CUSTOM_CUSTOMERS_KEY);
+      if (raw) custom = JSON.parse(raw);
+    } catch {}
+  }
+  return [...CUSTOMERS, ...custom];
+}
+
+export function getStoredCustomerProfile(): Customer | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(CUSTOMER_PROFILE_KEY);
+    return raw ? (JSON.parse(raw) as Customer) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveCustomerProfile(customer: Customer, bizId?: string): Promise<Customer> {
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(CUSTOMER_PROFILE_KEY, JSON.stringify(customer));
+      const allCustom: Customer[] = JSON.parse(localStorage.getItem(CUSTOM_CUSTOMERS_KEY) || "[]");
+      if (!allCustom.some((c) => c.id === customer.id)) {
+        allCustom.push(customer);
+        localStorage.setItem(CUSTOM_CUSTOMERS_KEY, JSON.stringify(allCustom));
+      }
+    } catch {}
+  }
+
+  // Guardar en Supabase para que la terminal de caja (POS) lo encuentre por nombre o teléfono
+  try {
+    supabase
+      .from("customers")
+      .upsert({
+        id: customer.id,
+        name: customer.name,
+        phone: customer.phone,
+        tier: customer.tier,
+      })
+      .then(() => {});
+
+    if (bizId) {
+      supabase
+        .from("balances")
+        .upsert({
+          id: `${bizId}:${customer.id}`,
+          biz_id: bizId,
+          customer_id: customer.id,
+          stamps: 0,
+          redeemed: 0,
+          last_visit: Date.now(),
+          last_stamp_at: 0,
+        })
+        .then(() => {});
     }
-  );
+  } catch {}
+
+  return customer;
+}
+
+export function customerById(id: string): Customer {
+  const all = getAllCustomers();
+  const found = all.find((c) => c.id === id);
+  if (found) return found;
+
+  if (typeof window !== "undefined") {
+    try {
+      const raw = localStorage.getItem(CUSTOMER_PROFILE_KEY);
+      if (raw) {
+        const c = JSON.parse(raw) as Customer;
+        if (c.id === id) return c;
+      }
+    } catch {}
+  }
+
+  return {
+    id,
+    name: "Cliente Frecuente",
+    phone: "+52 55 0000 0000",
+    tier: "Silver",
+  };
 }
 
 export function ago(ts: number, now: number | null) {

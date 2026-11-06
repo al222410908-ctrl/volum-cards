@@ -7,13 +7,16 @@ import { PageHead } from "@/components/volum/admin-bits";
 import { useNow } from "@/hooks/use-now";
 import { isComplete } from "@/lib/loyalty";
 import { sfx } from "@/lib/sound";
+import { supabase } from "@/lib/supabase";
 import {
   CUSTOMERS,
   ago,
+  getAllCustomers,
   getWhatsAppLoyaltyUrl,
   getWhatsAppReactivationUrl,
   passSerial,
   useVolum,
+  type Customer,
 } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -39,6 +42,27 @@ function Passes() {
   const [q, setQ] = useState("");
   const [flash, setFlash] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterType>("all");
+  const [supabaseCustomers, setSupabaseCustomers] = useState<Customer[]>([]);
+
+  useEffect(() => {
+    supabase
+      .from("customers")
+      .select("*")
+      .then(({ data, error }) => {
+        if (!error && data && data.length > 0) {
+          setSupabaseCustomers(data);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const allAvailableCustomers = useMemo(() => {
+    const local = getAllCustomers();
+    const map = new Map<string, Customer>();
+    local.forEach((c) => map.set(c.id, c));
+    supabaseCustomers.forEach((c) => map.set(c.id, c));
+    return Array.from(map.values());
+  }, [supabaseCustomers]);
 
   const goal = rules?.goal || 8;
   const venue = rules?.venue || "Mi Negocio";
@@ -46,7 +70,7 @@ function Passes() {
   const unitPlural = rules?.unitPlural || "Consumos";
 
   const rows = useMemo(() => {
-    let list = CUSTOMERS.filter(
+    let list = allAvailableCustomers.filter(
       (c) => c.name.toLowerCase().includes(q.toLowerCase()) || c.phone.includes(q),
     );
 
@@ -70,7 +94,7 @@ function Passes() {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <PageHead
-        kicker={`${venue} · ${CUSTOMERS.length} pases registrados`}
+        kicker={`${venue} · ${allAvailableCustomers.length} pases registrados`}
         title="Clientes & Pases de Lealtad"
         aside={
           <div className="relative w-full sm:w-64">
@@ -97,7 +121,7 @@ function Passes() {
               : "border-hairline bg-graphite text-muted-foreground hover:text-foreground"
           }`}
         >
-          Todos ({CUSTOMERS.length})
+          Todos ({allAvailableCustomers.length})
         </button>
 
         <button

@@ -28,14 +28,17 @@ import { fireRewardConfetti } from "@/lib/confetti";
 import { cooldownLeft, isComplete, STAMP_COOLDOWN_MS } from "@/lib/loyalty";
 import { sfx } from "@/lib/sound";
 import { ThemeToggle } from "@/lib/theme";
+import { supabase } from "@/lib/supabase";
 import {
   CUSTOMERS,
   HERO_CUSTOMER_ID,
   ago,
   customerById,
+  getAllCustomers,
   getWhatsAppLoyaltyUrl,
   passSerial,
   useVolum,
+  type Customer,
 } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -84,13 +87,35 @@ function PosPage() {
   const complete = bal ? isComplete(bal.stamps, goal) : false;
   const cd = bal && now ? cooldownLeft(bal.lastStampAt, now) : 0;
 
+  const [supabaseCustomers, setSupabaseCustomers] = useState<Customer[]>([]);
+
+  useEffect(() => {
+    supabase
+      .from("customers")
+      .select("*")
+      .then(({ data, error }) => {
+        if (!error && data && data.length > 0) {
+          setSupabaseCustomers(data);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const allAvailableCustomers = useMemo(() => {
+    const local = getAllCustomers();
+    const map = new Map<string, Customer>();
+    local.forEach((c) => map.set(c.id, c));
+    supabaseCustomers.forEach((c) => map.set(c.id, c));
+    return Array.from(map.values());
+  }, [supabaseCustomers]);
+
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return [];
-    return CUSTOMERS.filter(
+    return allAvailableCustomers.filter(
       (c) => c.name.toLowerCase().includes(q) || c.phone.replace(/\s/g, "").includes(q.replace(/\s/g, "")),
     ).slice(0, 5);
-  }, [query]);
+  }, [query, allAvailableCustomers]);
 
   const simulateScan = () => {
     if (scanning) return;
