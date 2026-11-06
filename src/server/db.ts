@@ -79,7 +79,7 @@ export const DEFAULT_MERCHANTS: MerchantAccount[] = [
   },
 ];
 
-const DATA_DIR = path.resolve(process.cwd(), "data");
+const DATA_DIR = process.env.VERCEL ? "/tmp" : path.resolve(process.cwd(), "data");
 const DB_FILE = path.resolve(DATA_DIR, "volumcards-db.json");
 
 function ensureDirectoryExistence(filePath: string) {
@@ -152,6 +152,13 @@ class BackendDatabase {
           parsed.merchants = DEFAULT_MERCHANTS;
           this.save(parsed);
         }
+        return parsed;
+      }
+      const seedFile = path.resolve(process.cwd(), "data", "volumcards-db.json");
+      if (fs.existsSync(seedFile)) {
+        const raw = fs.readFileSync(seedFile, "utf-8");
+        const parsed = JSON.parse(raw) as DatabaseSchema;
+        this.save(parsed);
         return parsed;
       }
     } catch (e) {
