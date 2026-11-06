@@ -39,6 +39,7 @@ type NavItem = {
 
 const NAV: NavItem[] = [
   { to: "/admin", label: "Inicio", icon: Home },
+  { to: "/pos", label: "Terminal POS", icon: ScanLine },
   { to: "/admin/pases", label: "Pases", icon: CreditCard },
   { to: "/admin/analitica", label: "Analítica", icon: BarChart3 },
   { to: "/admin/reglas", label: "Reglas", icon: SlidersHorizontal },

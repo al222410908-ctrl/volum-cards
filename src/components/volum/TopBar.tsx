@@ -7,9 +7,8 @@ import { BizSwitcher } from "./BizSwitcher";
 import { Wordmark } from "./Logo";
 
 const LINKS = [
-  { to: "/card", label: "Tarjeta" },
-  { to: "/pos", label: "POS" },
-  { to: "/admin", label: "Admin" },
+  { to: "/pos", label: "Terminal POS" },
+  { to: "/admin", label: "Panel Comercios" },
 ] as const;
 
 export function TopBar() {

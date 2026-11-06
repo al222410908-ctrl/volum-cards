@@ -1,5 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
+  ArrowLeft,
   BatteryFull,
   Check,
   Delete,
@@ -22,11 +23,11 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { StampGrid } from "@/components/volum/StampGrid";
-import { TopBar } from "@/components/volum/TopBar";
 import { useNow } from "@/hooks/use-now";
 import { fireRewardConfetti } from "@/lib/confetti";
 import { cooldownLeft, isComplete, STAMP_COOLDOWN_MS } from "@/lib/loyalty";
 import { sfx } from "@/lib/sound";
+import { ThemeToggle } from "@/lib/theme";
 import {
   CUSTOMERS,
   HERO_CUSTOMER_ID,
@@ -199,7 +200,48 @@ function PosPage() {
 
   return (
     <div className="min-h-screen">
-      <TopBar />
+      {/* Cabecera especializada de Terminal de Caja */}
+      <header className="sticky top-0 z-40 border-b border-hairline bg-background/85 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
+          <div className="flex items-center gap-3">
+            <Link
+              to="/admin"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline bg-card hover:bg-accent text-xs font-semibold text-foreground transition-colors"
+            >
+              <ArrowLeft className="size-3.5" />
+              <span>Panel Admin</span>
+            </Link>
+            <div className="h-4 w-px bg-hairline hidden sm:block" />
+            <div className="flex items-center gap-2">
+              <span className="grid size-7 place-items-center rounded-lg bg-brand/10 border border-brand/20 text-brand">
+                <Icon className="size-3.5" />
+              </span>
+              <div>
+                <span className="font-bold text-xs text-foreground block leading-tight">{venue}</span>
+                <span className="label-mono !text-[9.5px]">Terminal de Caja (POS)</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-hairline bg-card text-[11px] font-mono text-muted-foreground">
+              <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span>{activeCashier}</span>
+            </div>
+            {rules?.requirePinForPos && (
+              <button
+                type="button"
+                onClick={() => setIsLocked(true)}
+                title="Bloquear terminal"
+                className="size-8 rounded-lg border border-hairline bg-card hover:bg-accent flex items-center justify-center text-muted-foreground hover:text-foreground"
+              >
+                <Lock className="size-3.5" />
+              </button>
+            )}
+            <ThemeToggle />
+          </div>
+        </div>
+      </header>
 
       {/* MODAL DE BLOQUEO POR PIN ANTIFRAUDE */}
       {isLocked && (

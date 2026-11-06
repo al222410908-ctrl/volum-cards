@@ -21,11 +21,11 @@ import { Button } from "@/components/ui/button";
 import { AddToHomeSheet } from "@/components/volum/AddToHomeSheet";
 import { PassQR } from "@/components/volum/PassQR";
 import { ReviewModal } from "@/components/volum/ReviewModal";
-import { TopBar } from "@/components/volum/TopBar";
 import { WalletPass } from "@/components/volum/WalletPass";
 import { fireRewardConfetti } from "@/lib/confetti";
 import { isComplete } from "@/lib/loyalty";
 import { sfx } from "@/lib/sound";
+import { ThemeToggle } from "@/lib/theme";
 import {
   HERO_CUSTOMER_ID,
   customerById,
@@ -115,18 +115,34 @@ function CardPage() {
 
   const downloadGooglePass = () => {
     const url = `/api/wallet/google-pass?bizId=${activeBizId}&customerId=${customer.id}`;
-    fetch(url)
-      .then((r) => r.json())
-      .then(() => {
-        toast.success("Pase de Google Wallet listo", {
-          description: "Vinculado a Google Pay con geocercas automáticas.",
-        });
-      });
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Google-Pass-${venue.replace(/\s+/g, "-")}.json`;
+    a.click();
+    toast.success("Pase digital descargado (.json)");
   };
 
   return (
     <div className="min-h-screen">
-      <TopBar />
+      {/* Cabecera exclusiva para el cliente (limpia, sin botones de admin ni giros) */}
+      <header className="sticky top-0 z-40 border-b border-hairline bg-background/85 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-md items-center justify-between px-4">
+          <div className="flex items-center gap-2.5">
+            <span className="grid size-8 place-items-center rounded-lg bg-brand text-brand-foreground font-black text-xs">
+              VC
+            </span>
+            <div className="flex flex-col leading-tight">
+              <span className="font-bold text-xs tracking-tight text-foreground truncate max-w-[200px]">
+                {venue}
+              </span>
+              <span className="text-[10px] font-mono text-muted-foreground">
+                Tarjeta de Fidelidad Digital
+              </span>
+            </div>
+          </div>
+          <ThemeToggle />
+        </div>
+      </header>
 
       <main className="mx-auto max-w-md px-4 pb-20 pt-6">
         <WalletPass
@@ -327,16 +343,49 @@ function CardPage() {
             </div>
 
             <p className="text-xs text-muted-foreground">
-              Guarda tu tarjeta en la app oficial de Google Wallet en tu Android. Se sincroniza automáticamente con cada compra.
+              Guarda tu tarjeta en tu Android para acceder en 1 toque directo desde tu pantalla de inicio o en tu WhatsApp.
             </p>
 
-            <Button
-              type="button"
-              onClick={downloadGooglePass}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-md"
-            >
-              <Wallet className="size-3.5 mr-1.5" /> Guardar en Google Wallet
-            </Button>
+            <div className="space-y-2 pt-1">
+              <Button
+                type="button"
+                onClick={() => {
+                  setGoogleWalletOpen(false);
+                  setSheet(true);
+                }}
+                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-md"
+              >
+                <Smartphone className="size-3.5 mr-1.5" /> Agregar a Pantalla de Inicio (Recomendado)
+              </Button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const url = getWhatsAppLoyaltyUrl({
+                    phone: customer.phone,
+                    customerName: customer.name,
+                    venue,
+                    stamps: balance.stamps,
+                    goal,
+                    reward,
+                    unitPlural,
+                  });
+                  window.open(url, "_blank");
+                }}
+                className="w-full h-9 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <MessageCircle className="size-3.5" />
+                <span>Guardar acceso en mi WhatsApp</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={downloadGooglePass}
+                className="w-full h-8 rounded-lg border border-hairline bg-card hover:bg-accent text-muted-foreground text-[11px] font-medium flex items-center justify-center gap-1 transition-colors"
+              >
+                <Download className="size-3 mr-1" /> Descargar Pase Digital (.json)
+              </button>
+            </div>
           </div>
         </div>
       )}
