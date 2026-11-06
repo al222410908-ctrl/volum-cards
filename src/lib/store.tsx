@@ -26,6 +26,15 @@ export const CUSTOMERS: Customer[] = [
   { id: "c-012", name: "Regina Montes", phone: "+52 55 9034 6612", tier: "Silver" },
 ];
 
+export const FALLBACK_MERCHANTS: MerchantUser[] = [
+  { id: "m-001", email: "juan@cafetueste.com", name: "Juanito Pérez", role: "owner", bizId: "coffee", venueName: "Tueste Norte" },
+  { id: "m-002", email: "clara@huellavet.com", name: "Clarita Gómez", role: "owner", bizId: "vet", venueName: "Huella Clínica" },
+  { id: "m-003", email: "carlos@navajaco.com", name: "Carlos Mendoza", role: "owner", bizId: "barber", venueName: "Navaja & Co." },
+  { id: "m-004", email: "rodrigo@forjastudio.com", name: "Rodrigo Alba", role: "owner", bizId: "gym", venueName: "Forja Studio" },
+  { id: "m-005", email: "elena@brumaspa.com", name: "Elena Ramos", role: "owner", bizId: "spa", venueName: "Bruma Spa" },
+  { id: "m-006", email: "valentina@atelierlumen.com", name: "Valentina Solís", role: "owner", bizId: "boutique", venueName: "Atelier Lumen" },
+];
+
 export const HERO_CUSTOMER_ID = "c-001";
 
 export interface MerchantUser {
@@ -302,6 +311,80 @@ export function VolumProvider({ children }: { children: ReactNode }) {
     };
   }, [state.bizId]);
 
+  // 4. Sincronización instantánea entre pestañas del mismo navegador (BroadcastChannel)
+  useEffect(() => {
+    if (typeof window === "undefined" || !("BroadcastChannel" in window)) return;
+    const channel = new BroadcastChannel("volumcards_channel");
+
+    channel.onmessage = (event) => {
+      const data = event.data;
+      if (!data) return;
+
+      if (data.type === "stamp" || data.type === "redeem") {
+        setState((s) => {
+          if (s.bizId !== data.bizId) return s;
+          return {
+            ...s,
+            balances: {
+              ...s.balances,
+              [data.bizId]: {
+                ...s.balances[data.bizId],
+                [data.customerId]: data.balance,
+              },
+            },
+            txns: data.txn
+              ? {
+                  ...s.txns,
+                  [data.bizId]: [data.txn, ...(s.txns[data.bizId] || [])].slice(0, 40),
+                }
+              : s.txns,
+          };
+        });
+      } else if (data.type === "rules_updated") {
+        setState((s) => ({
+          ...s,
+          rules: { ...s.rules, [data.bizId]: data.rules },
+        }));
+      }
+    };
+
+    return () => {
+      channel.close();
+    };
+  }, []);
+
+  // 5. Polling inteligente de respaldo para entornos serverless (cada 3.5s si la pestaña está visible)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const interval = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+
+      fetch(`/api/state?bizId=${state.bizId}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data?.ok && data.state) {
+            setState((s) => {
+              const currentB = s.balances[data.state.bizId] || {};
+              const incomingB = data.state.balances || {};
+              const isDiff = JSON.stringify(currentB) !== JSON.stringify(incomingB);
+              if (!isDiff) return s;
+
+              return {
+                ...s,
+                rules: { ...s.rules, [data.state.bizId]: data.state.rules },
+                balances: { ...s.balances, [data.state.bizId]: data.state.balances },
+                txns: { ...s.txns, [data.state.bizId]: data.state.txns },
+              };
+            });
+          }
+        })
+        .catch(() => {});
+    }, 3500);
+
+    return () => clearInterval(interval);
+  }, [state.bizId]);
+
   useEffect(() => {
     if (!ready) return;
     try {
@@ -338,6 +421,21 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       stateRef.current = next;
       setState(next);
 
+      // Broadcast a otras pestañas
+      if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+        try {
+          const channel = new BroadcastChannel("volumcards_channel");
+          channel.postMessage({
+            type: "stamp",
+            bizId: s.bizId,
+            customerId,
+            balance: res.balance,
+            txn: next.txns[s.bizId]?.[0],
+          });
+          channel.close();
+        } catch {}
+      }
+
       // Despachar al backend persistente
       if (typeof window !== "undefined") {
         fetch("/api/pos/stamp", {
@@ -373,6 +471,21 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       };
       stateRef.current = next;
       setState(next);
+
+      // Broadcast a otras pestañas
+      if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+        try {
+          const channel = new BroadcastChannel("volumcards_channel");
+          channel.postMessage({
+            type: "redeem",
+            bizId: s.bizId,
+            customerId,
+            balance: res.balance,
+            txn: next.txns[s.bizId]?.[0],
+          });
+          channel.close();
+        } catch {}
+      }
 
       // Despachar al backend persistente
       if (typeof window !== "undefined") {
@@ -435,25 +548,52 @@ export function VolumProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(async (email: string, password?: string) => {
+    const cleanEmail = email.trim().toLowerCase();
+
+    // 1. Intentar autenticar contra el backend si está disponible
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
-      const data = await res.json();
-      if (data?.ok && data.merchant) {
-        setUser(data.merchant);
-        setState((s) => ({ ...s, bizId: data.merchant.bizId }));
-        if (typeof window !== "undefined") {
-          localStorage.setItem(AUTH_USER_KEY, JSON.stringify(data.merchant));
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.ok && data.merchant) {
+          setUser(data.merchant);
+          setState((s) => ({ ...s, bizId: data.merchant.bizId }));
+          if (typeof window !== "undefined") {
+            localStorage.setItem(AUTH_USER_KEY, JSON.stringify(data.merchant));
+          }
+          return { ok: true };
         }
-        return { ok: true };
       }
-      return { ok: false, error: data?.error || "Error al iniciar sesión" };
-    } catch (err: any) {
-      return { ok: false, error: err.message || "Error de conexión con el servidor" };
+    } catch {
+      // Backend no disponible o offline: pasamos al fallback local
     }
+
+    // 2. Fallback local: buscar en comercios de demostración o registrados localmente
+    const allMerchants = [...FALLBACK_MERCHANTS];
+    try {
+      if (typeof window !== "undefined") {
+        const saved = localStorage.getItem("volumcards:custom_merchants");
+        if (saved) {
+          allMerchants.push(...(JSON.parse(saved) as MerchantUser[]));
+        }
+      }
+    } catch {}
+
+    const found = allMerchants.find((m) => m.email.toLowerCase() === cleanEmail);
+    if (found) {
+      setUser(found);
+      setState((s) => ({ ...s, bizId: found.bizId }));
+      if (typeof window !== "undefined") {
+        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(found));
+      }
+      return { ok: true };
+    }
+
+    return { ok: false, error: "No existe una cuenta registrada con este correo." };
   }, []);
 
   const logout = useCallback(() => {
@@ -477,59 +617,100 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       goal: StampGoal;
       placeId?: string;
     }) => {
+      let registeredMerchant: MerchantUser | null = null;
+      let registeredRules: Rules | null = null;
+      const slug = (input.venue.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || `biz-${Date.now()}`) as BizId;
+
+      // 1. Intentar con el backend persistente
       try {
         const res = await fetch("/api/auth/register", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(input),
         });
-        const data = await res.json();
-        if (data?.ok && data.merchant) {
-          const newBizId = data.merchant.bizId;
-          const newRules: Rules = data.business?.rules ?? {
-            venue: input.venue,
-            goal: input.goal,
-            unit: input.unit,
-            unitPlural: input.unitPlural,
-            reward: input.reward,
-            placeId: input.placeId || `ChIJ-${newBizId}`,
-          };
-          const initialBalance = {
-            [HERO_CUSTOMER_ID]: {
-              stamps: Math.max(0, newRules.goal - 2),
-              redeemed: 1,
-              lastVisit: Date.now() - 3600000,
-              lastStampAt: 0,
-            },
-          };
-          const initialTxn: Txn = {
-            id: `init-${Date.now()}`,
-            customerId: HERO_CUSTOMER_ID,
-            kind: "stamp",
-            at: Date.now() - 3600000,
-            source: "admin",
-          };
-
-          setUser(data.merchant);
-          setState((s) => ({
-            ...s,
-            bizId: newBizId,
-            rules: { ...s.rules, [newBizId]: newRules },
-            balances: { ...s.balances, [newBizId]: initialBalance },
-            txns: { ...s.txns, [newBizId]: [initialTxn] },
-          }));
-
-          if (typeof window !== "undefined") {
-            localStorage.setItem(AUTH_USER_KEY, JSON.stringify(data.merchant));
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.ok && data.merchant) {
+            registeredMerchant = data.merchant;
+            registeredRules = data.business?.rules;
           }
-          return { ok: true };
         }
-        return { ok: false, error: data?.error || "Error al registrar el negocio" };
-      } catch (err: any) {
-        return { ok: false, error: err.message || "Error de conexión" };
+      } catch {
+        // Modo offline / serverless sin API
       }
+
+      // 2. Fallback local: registrar en memoria y localStorage si no hubo backend
+      if (!registeredMerchant) {
+        registeredMerchant = {
+          id: `m-${Date.now().toString(36)}`,
+          email: input.email.trim().toLowerCase(),
+          name: input.name || "Propietario",
+          role: "owner",
+          bizId: slug,
+          venueName: input.venue,
+        };
+        registeredRules = {
+          venue: input.venue,
+          goal: input.goal,
+          unit: input.unit,
+          unitPlural: input.unitPlural,
+          reward: input.reward,
+          placeId: input.placeId || `ChIJ-${slug}`,
+        };
+
+        // Guardar en custom_merchants
+        try {
+          if (typeof window !== "undefined") {
+            const saved = JSON.parse(localStorage.getItem("volumcards:custom_merchants") || "[]") as MerchantUser[];
+            saved.push(registeredMerchant);
+            localStorage.setItem("volumcards:custom_merchants", JSON.stringify(saved));
+          }
+        } catch {}
+      }
+
+      const newBizId = registeredMerchant.bizId;
+      const finalRules: Rules = registeredRules ?? {
+        venue: input.venue,
+        goal: input.goal,
+        unit: input.unit,
+        unitPlural: input.unitPlural,
+        reward: input.reward,
+        placeId: input.placeId || `ChIJ-${newBizId}`,
+      };
+
+      const initialBalance = {
+        [HERO_CUSTOMER_ID]: {
+          stamps: Math.max(0, finalRules.goal - 2),
+          redeemed: 1,
+          lastVisit: Date.now() - 3600000,
+          lastStampAt: 0,
+        },
+      };
+
+      const initialTxn: Txn = {
+        id: `init-${Date.now()}`,
+        customerId: HERO_CUSTOMER_ID,
+        kind: "stamp",
+        at: Date.now() - 3600000,
+        source: "admin",
+      };
+
+      setUser(registeredMerchant);
+      setState((s) => ({
+        ...s,
+        bizId: newBizId,
+        rules: { ...s.rules, [newBizId]: finalRules },
+        balances: { ...s.balances, [newBizId]: initialBalance },
+        txns: { ...s.txns, [newBizId]: [initialTxn] },
+      }));
+
+      if (typeof window !== "undefined") {
+        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(registeredMerchant));
+      }
+
+      return { ok: true };
     },
-    []
+    [],
   );
 
   const currentRules: Rules = state.rules[state.bizId] ?? {
@@ -600,8 +781,15 @@ export function useVolum() {
   return ctx;
 }
 
-export function customerById(id: string) {
-  return CUSTOMERS.find((c) => c.id === id);
+export function customerById(id: string): Customer {
+  return (
+    CUSTOMERS.find((c) => c.id === id) ?? {
+      id,
+      name: "Cliente Frecuente",
+      phone: "+52 55 0000 0000",
+      tier: "Silver",
+    }
+  );
 }
 
 export function ago(ts: number, now: number | null) {

@@ -116,8 +116,8 @@ function AdminKitPage() {
   const Icon = preset?.icon || Store;
   const cardUrl =
     typeof window !== "undefined"
-      ? `${window.location.origin}/card`
-      : "https://volumcards.com/card";
+      ? `${window.location.origin}/card?bizId=${encodeURIComponent(bizKey)}`
+      : `https://volumcards.com/card?bizId=${encodeURIComponent(bizKey)}`;
 
   // Manejar subida de archivo de logo
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {

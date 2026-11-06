@@ -14,7 +14,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,10 @@ import {
 } from "@/lib/store";
 
 export const Route = createFileRoute("/card")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    bizId: typeof search.bizId === "string" ? search.bizId : undefined,
+    customerId: typeof search.customerId === "string" ? search.customerId : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Mi tarjeta de lealtad — VolumCards" },
@@ -49,10 +53,21 @@ export const Route = createFileRoute("/card")({
 });
 
 function CardPage() {
-  const { preset, rules, balanceOf, bizId, stamp, redeemReward } = useVolum();
-  const customer = customerById(HERO_CUSTOMER_ID)!;
-  const balance = balanceOf(HERO_CUSTOMER_ID);
-  const serial = passSerial(bizId, customer.id);
+  const { bizId: searchBizId, customerId: searchCustomerId } = Route.useSearch();
+  const { preset, rules, balanceOf, bizId, setBiz, stamp, redeemReward } = useVolum();
+
+  // Si se abrió desde un QR con un comercio específico (ej: TACOS LOS HEWRMANOS)
+  useEffect(() => {
+    if (searchBizId && searchBizId !== bizId) {
+      setBiz(searchBizId);
+    }
+  }, [searchBizId, bizId, setBiz]);
+
+  const activeBizId = searchBizId || bizId;
+  const activeCustomerId = searchCustomerId || HERO_CUSTOMER_ID;
+  const customer = customerById(activeCustomerId);
+  const balance = balanceOf(activeCustomerId);
+  const serial = passSerial(activeBizId, customer.id);
   const goal = rules?.goal || 8;
   const reward = rules?.reward || "Premio de fidelidad";
   const venue = rules?.venue || "Mi Negocio";
@@ -90,7 +105,7 @@ function CardPage() {
   };
 
   const downloadApplePass = () => {
-    const url = `/api/wallet/apple-pass?bizId=${bizId}&customerId=${customer.id}`;
+    const url = `/api/wallet/apple-pass?bizId=${activeBizId}&customerId=${customer.id}`;
     const a = document.createElement("a");
     a.href = url;
     a.download = `Pass-${venue.replace(/\s+/g, "-")}.json`;
@@ -99,7 +114,7 @@ function CardPage() {
   };
 
   const downloadGooglePass = () => {
-    const url = `/api/wallet/google-pass?bizId=${bizId}&customerId=${customer.id}`;
+    const url = `/api/wallet/google-pass?bizId=${activeBizId}&customerId=${customer.id}`;
     fetch(url)
       .then((r) => r.json())
       .then(() => {
@@ -117,7 +132,7 @@ function CardPage() {
         <WalletPass
           preset={preset}
           rules={rules}
-          balance={balance}
+          stamps={balance.stamps}
           customer={customer}
           serial={serial}
           impactKey={impactKey}
@@ -125,7 +140,7 @@ function CardPage() {
 
         {/* Dynamic rotating QR code */}
         <div className="mt-4">
-          <PassQR bizId={bizId} customerId={customer.id} />
+          <PassQR serial={serial} />
         </div>
 
         {/* Botones Nativos de Wallet */}
