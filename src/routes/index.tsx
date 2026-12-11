@@ -6,7 +6,7 @@ import { LegalFooter } from "@/components/volum/CookieConsent";
 import { StampGrid } from "@/components/volum/StampGrid";
 import { TelemetryTicker } from "@/components/volum/Ticker";
 import { TopBar } from "@/components/volum/TopBar";
-import { CUSTOMERS, HERO_CUSTOMER_ID, useVolum } from "@/lib/store";
+import { useVolum } from "@/lib/store";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -30,10 +30,10 @@ export const Route = createFileRoute("/")({
 });
 
 function Hub() {
-  const { preset, rules, balanceOf, txns } = useVolum();
-  const hero = balanceOf(HERO_CUSTOMER_ID);
+  const { preset, rules, balances, txns } = useVolum();
   const Icon = preset.icon;
-  const activePasses = CUSTOMERS.length;
+  const activePasses = Object.keys(balances || {}).length;
+  const totalStamps = Object.values(balances || {}).reduce((acc, b) => acc + b.stamps, 0);
 
   return (
     <div className="min-h-screen">
@@ -91,12 +91,12 @@ function Hub() {
                     <div className="display text-lg">{rules.venue}</div>
                   </div>
                   <span className="num ml-auto text-2xl font-semibold">
-                    {hero?.stamps ?? 0}
+                    {Math.min(rules.goal, totalStamps)}
                     <span className="text-sm text-muted-foreground">/{rules.goal}</span>
                   </span>
                 </div>
                 <div className="mt-5">
-                  <StampGrid goal={rules.goal} stamps={hero?.stamps ?? 0} icon={Icon} size="sm" />
+                  <StampGrid goal={rules.goal} stamps={Math.min(rules.goal, totalStamps)} icon={Icon} size="sm" />
                 </div>
               </div>
               <dl className="grid grid-cols-3 gap-6 sm:grid-cols-1 sm:gap-3 sm:text-right">
@@ -147,8 +147,8 @@ function Hub() {
             </div>
             <h2 className="display mt-3 text-3xl">Panel Admin</h2>
             <div className="mt-5 flex items-baseline gap-3">
-              <span className="num text-5xl font-semibold">{activePasses * 40 + 2}</span>
-              <span className="text-sm text-stamp">+18%</span>
+              <span className="num text-5xl font-semibold">{activePasses}</span>
+              <span className="text-sm text-stamp">en vivo</span>
             </div>
             <span className="label-mono">Pases activos · {txns.length} movimientos en turno</span>
           </Link>

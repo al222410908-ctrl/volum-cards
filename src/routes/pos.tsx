@@ -105,6 +105,24 @@ function PosPage() {
         }
       })
       .catch(() => {});
+
+    const ch = supabase
+      .channel("rt_pos_customers")
+      .on("postgres_changes", { event: "*", schema: "public", table: "customers" }, (payload: any) => {
+        const row = payload.new as Customer | undefined;
+        if (!row?.id) return;
+        setSupabaseCustomers((prev) => {
+          const map = new Map<string, Customer>();
+          prev.forEach((c) => map.set(c.id, c));
+          map.set(row.id, row);
+          return Array.from(map.values());
+        });
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(ch);
+    };
   }, []);
 
   const allAvailableCustomers = useMemo(() => {
@@ -144,29 +162,53 @@ function PosPage() {
   }, [stopCamera]);
 
   const handleDecodedQr = useCallback(
-    (raw: string) => {
+    async (raw: string) => {
       const text = raw.trim();
       if (!text) return;
 
-      // Extraer serial o customerId desde volumcards://pass/SERIAL?totp=... o URL ?customerId=...
+      // Extraer serial y cid desde stamply://pass/SERIAL?cid=...&totp=... o volumcards://... o URL
       let serialMatch = "";
       const passMatch = text.match(/pass\/([^/?#]+)/i);
       if (passMatch) serialMatch = passMatch[1];
 
       let urlCustId = "";
-      try {
-        if (text.startsWith("http")) {
-          const u = new URL(text);
-          urlCustId = u.searchParams.get("customerId") || "";
+      const cidMatch = text.match(/[?&](?:cid|customerId)=([^&#]+)/i);
+      if (cidMatch) {
+        try {
+          urlCustId = decodeURIComponent(cidMatch[1]);
+        } catch {
+          urlCustId = cidMatch[1];
         }
-      } catch {}
+      }
 
-      const found = allAvailableCustomers.find(
+      let found = allAvailableCustomers.find(
         (c) =>
           c.id === text ||
-          c.id === urlCustId ||
+          (urlCustId && c.id === urlCustId) ||
           (serialMatch && passSerial(bizId, c.id).toLowerCase() === serialMatch.toLowerCase()),
       );
+
+      // Si no estaba en caché local, consultar en vivo a Supabase por si se registró hace segundos
+      if (!found) {
+        try {
+          if (urlCustId) {
+            const { data } = await supabase.from("customers").select("*").eq("id", urlCustId).maybeSingle();
+            if (data) found = data as Customer;
+          }
+          if (!found) {
+            const { data: allRows } = await supabase.from("customers").select("*");
+            if (allRows && allRows.length > 0) {
+              setSupabaseCustomers(allRows as Customer[]);
+              found = (allRows as Customer[]).find(
+                (c) =>
+                  c.id === text ||
+                  (urlCustId && c.id === urlCustId) ||
+                  (serialMatch && passSerial(bizId, c.id).toLowerCase() === serialMatch.toLowerCase()),
+              );
+            }
+          }
+        } catch {}
+      }
 
       if (found) {
         sfx.beep();
@@ -219,7 +261,7 @@ function PosPage() {
           if (ctx) {
             ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
             const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const code = jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: "dontInvert" });
+            const code = jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: "attemptBoth" });
             if (code?.data) {
               handleDecodedQr(code.data);
               return;
@@ -566,21 +608,29 @@ function PosPage() {
                   />
                   {matches.length > 0 && (
                     <ul className="absolute inset-x-0 top-12 z-10 overflow-hidden rounded-lg border border-hairline bg-card shadow-lg">
-                      {matches.map((c) => (
-                        <li key={c.id}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedId(c.id);
-                              setQuery("");
-                            }}
-                            className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm hover:bg-graphite"
-                          >
-                            <span>{c.name}</span>
-                            <span className="num text-xs text-muted-foreground">{c.phone}</span>
-                          </button>
-                        </li>
-                      ))}
+                      {matches.map((c) => {
+                        const cBal = balanceOf(c.id);
+                        return (
+                          <li key={c.id}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedId(c.id);
+                                setQuery("");
+                              }}
+                              className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-sm hover:bg-graphite"
+                            >
+                              <div className="min-w-0">
+                                <div className="truncate font-medium">{c.name}</div>
+                                <div className="num text-[11px] text-muted-foreground">{c.phone}</div>
+                              </div>
+                              <span className="num shrink-0 rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-semibold text-brand">
+                                {cBal.stamps}/{goal}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>
@@ -704,12 +754,40 @@ function PosPage() {
                       </div>
                     </div>
                   </div>
+                ) : allAvailableCustomers.length > 0 ? (
+                  <div className="rounded-xl border border-hairline bg-card p-3 space-y-2">
+                    <div className="flex items-center justify-between px-1">
+                      <span className="label-mono">Clientes registrados ({allAvailableCustomers.length})</span>
+                      <span className="text-[10px] font-mono text-muted-foreground">Toca para sellar</span>
+                    </div>
+                    <div className="max-h-[210px] overflow-y-auto divide-y divide-hairline">
+                      {allAvailableCustomers.slice(0, 8).map((c) => {
+                        const cBal = balanceOf(c.id);
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => setSelectedId(c.id)}
+                            className="flex w-full items-center justify-between gap-2 px-2 py-2.5 text-left hover:bg-graphite rounded-lg transition-colors"
+                          >
+                            <div className="min-w-0">
+                              <div className="truncate text-sm font-medium text-foreground">{c.name}</div>
+                              <div className="num text-[11px] text-muted-foreground">{c.phone}</div>
+                            </div>
+                            <span className="num shrink-0 rounded-full bg-brand/15 px-2.5 py-1 text-xs font-semibold text-brand">
+                              {cBal.stamps}/{goal} sellos
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 ) : (
-                  <div className="grid h-[260px] place-items-center rounded-xl border border-dashed border-hairline text-center">
+                  <div className="grid h-[260px] place-items-center rounded-xl border border-dashed border-hairline text-center px-4">
                     <div>
                       <ScanLine className="mx-auto size-6 text-muted-foreground" />
                       <p className="mt-2 text-sm text-muted-foreground">
-                        Apunta al QR del cliente o búscalo por nombre.
+                        Apunta al QR del cliente o búscalo por nombre o últimos 4 dígitos.
                       </p>
                     </div>
                   </div>

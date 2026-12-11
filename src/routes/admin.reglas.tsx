@@ -62,7 +62,7 @@ function Field({ label, children, hint }: { label: string; children: ReactNode; 
 
 function RulesPage() {
   const { tab: searchTab } = Route.useSearch();
-  const { rules, updateRules, preset, balanceOf, bizId, resetDemo } = useVolum();
+  const { rules, updateRules, preset, balanceOf, bizId } = useVolum();
   const hero = customerById(HERO_CUSTOMER_ID)!;
 
   // Estado de pestañas: Reglas vs Configuración del Negocio
@@ -191,16 +191,6 @@ function RulesPage() {
                 <Printer className="size-3.5" /> Kit Mostrador
               </Button>
             </Link>
-            <Button
-              variant="hairline"
-              size="sm"
-              onClick={() => {
-                resetDemo();
-                toast("Datos de demostración restaurados");
-              }}
-            >
-              <RotateCcw className="size-3.5" /> Restaurar demo
-            </Button>
           </div>
         }
       />
@@ -428,7 +418,10 @@ function RulesPage() {
                       onChange={(e) => updateRules({ venue: e.target.value })}
                     />
                   </Field>
-                  <Field label="Google Place ID" hint="Para Google Maps y reseñas.">
+                  <Field
+                    label="Google Place ID"
+                    hint="Para Google Maps y reseñas (gratis). Encuéntralo en Google Place ID Finder."
+                  >
                     <input
                       className={inputCls}
                       value={rules?.placeId || ""}

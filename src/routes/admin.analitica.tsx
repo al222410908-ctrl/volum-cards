@@ -17,30 +17,44 @@ export const Route = createFileRoute("/admin/analitica")({
   component: Analytics,
 });
 
-const WEEK = [
-  { d: "Lun", v: 142 },
-  { d: "Mar", v: 168 },
-  { d: "Mié", v: 155 },
-  { d: "Jue", v: 201 },
-  { d: "Vie", v: 264 },
-  { d: "Sáb", v: 312 },
-  { d: "Dom", v: 178 },
-];
-
-const COHORT = [
-  { k: "< 6 días", v: 74.8 },
-  { k: "7–14 días", v: 14.6 },
-  { k: "15–30 días", v: 7.1 },
-  { k: "> 30 días", v: 3.5 },
-];
+const DAY_LABELS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 
 function Analytics() {
-  const { rules } = useVolum();
-  const max = Math.max(...WEEK.map((w) => w.v));
+  const { rules, txns = [], balances = {} } = useVolum();
   const venue = rules?.venue || "Mi Negocio";
+
+  const countsByDay = new Array(7).fill(0) as number[];
+  txns.filter((t) => t.kind === "stamp").forEach((t) => {
+    const dayIdx = new Date(t.at).getDay();
+    countsByDay[dayIdx] = (countsByDay[dayIdx] ?? 0) + 1;
+  });
+
+  const WEEK = [1, 2, 3, 4, 5, 6, 0].map((idx) => ({
+    d: DAY_LABELS[idx]!,
+    v: countsByDay[idx] ?? 0,
+  }));
+  const max = Math.max(1, ...WEEK.map((w) => w.v));
+
+  const balList = Object.values(balances);
+  const totalBal = balList.length;
+  const now = Date.now();
+  const DAY_MS = 86_400_000;
+  const b1 = balList.filter((b) => b.lastVisit > 0 && now - b.lastVisit <= 6 * DAY_MS).length;
+  const b2 = balList.filter((b) => b.lastVisit > 0 && now - b.lastVisit > 6 * DAY_MS && now - b.lastVisit <= 14 * DAY_MS).length;
+  const b3 = balList.filter((b) => b.lastVisit > 0 && now - b.lastVisit > 14 * DAY_MS && now - b.lastVisit <= 30 * DAY_MS).length;
+  const b4 = balList.filter((b) => b.lastVisit > 0 && now - b.lastVisit > 30 * DAY_MS).length;
+  const pct = (n: number) => (totalBal > 0 ? Math.round((n / totalBal) * 100) : 0);
+
+  const COHORT = [
+    { k: "< 6 días", v: pct(b1) },
+    { k: "7–14 días", v: pct(b2) },
+    { k: "15–30 días", v: pct(b3) },
+    { k: "> 30 días", v: pct(b4) },
+  ];
+
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHead kicker={`${venue} · últimos 7 días`} title="Analítica" />
+      <PageHead kicker={`${venue} · actividad real`} title="Analítica" />
 
       <section className="mt-6 grid gap-3 lg:grid-cols-[1.4fr_1fr]">
         <div className="surface rounded-2xl p-5">
@@ -53,8 +67,8 @@ function Analytics() {
               <div key={w.d} className="flex flex-1 flex-col items-center gap-2">
                 <span className="num text-[10px] text-muted-foreground">{w.v}</span>
                 <div
-                  className={w.v === max ? "w-full rounded-t-sm bg-brand" : "w-full rounded-t-sm bg-graphite-2"}
-                  style={{ height: `${(w.v / max) * 100}%` }}
+                  className={w.v > 0 && w.v === max ? "w-full rounded-t-sm bg-brand" : "w-full rounded-t-sm bg-graphite-2"}
+                  style={{ height: `${w.v > 0 ? Math.max(8, (w.v / max) * 100) : 4}%` }}
                 />
                 <span className="label-mono">{w.d}</span>
               </div>

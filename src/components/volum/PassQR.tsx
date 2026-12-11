@@ -4,7 +4,7 @@ import { ShieldCheck } from "lucide-react";
 import { useNow } from "@/hooks/use-now";
 import { TOTP_WINDOW_S, totpCode, totpSecondsLeft } from "@/lib/totp";
 
-export function PassQR({ serial }: { serial: string }) {
+export function PassQR({ serial, customerId }: { serial: string; customerId?: string }) {
   const now = useNow();
   const code = now ? totpCode(serial, now) : "······";
   const left = now ? totpSecondsLeft(now) : TOTP_WINDOW_S;
@@ -14,12 +14,12 @@ export function PassQR({ serial }: { serial: string }) {
 
   return (
     <div className="flex items-stretch gap-4">
-      <div className="rounded-lg bg-plate p-2.5 text-plate-foreground">
+      <div className="rounded-lg bg-white p-2.5 text-black border border-hairline shadow-xs">
         <QRCodeSVG
-          value={`volumcards://pass/${serial}?totp=${code}`}
-          size={104}
-          bgColor="transparent"
-          fgColor="currentColor"
+          value={`stamply://pass/${serial}?cid=${encodeURIComponent(customerId || "")}&totp=${code}`}
+          size={108}
+          bgColor="#ffffff"
+          fgColor="#000000"
           level="M"
         />
       </div>

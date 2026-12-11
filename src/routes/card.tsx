@@ -184,24 +184,6 @@ function CardPage() {
     }
   };
 
-  const downloadApplePass = () => {
-    const url = `/api/wallet/apple-pass?bizId=${activeBizId}&customerId=${customer.id}`;
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `Pass-${venue.replace(/\s+/g, "-")}.json`;
-    a.click();
-    toast.success("Pase de Apple Wallet generado");
-  };
-
-  const downloadGooglePass = () => {
-    const url = `/api/wallet/google-pass?bizId=${activeBizId}&customerId=${customer.id}`;
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `Google-Pass-${venue.replace(/\s+/g, "-")}.json`;
-    a.click();
-    toast.success("Pase digital descargado (.json)");
-  };
-
   return (
     <div className="min-h-screen">
       {/* Cabecera exclusiva para el cliente (limpia, sin botones de admin ni giros) */}
@@ -234,7 +216,7 @@ function CardPage() {
 
         {/* Dynamic rotating QR code */}
         <div className="mt-4">
-          <PassQR serial={serial} />
+          <PassQR serial={serial} customerId={customer.id} />
         </div>
 
         {/* Botones Nativos de Wallet */}
@@ -268,32 +250,16 @@ function CardPage() {
             </button>
           </div>
 
-          {/* Demo controls to test the flow */}
+          {/* Acceso directo en pantalla de inicio y progreso */}
           <div className="pt-2 border-t border-hairline space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="label-mono">Acciones de demo</span>
-              <span className="label-mono">Pase {customer.id}</span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant="brand" size="lg" onClick={onStamp} disabled={complete}>
-                <Plus /> +1 Sello
-              </Button>
-              <Button variant="redeem" size="lg" onClick={onRedeem} disabled={!complete}>
-                <Gift /> Canjear
-              </Button>
-            </div>
-
-            <div className="mt-2">
-              <Button
-                variant="hairline"
-                size="default"
-                className="w-full text-xs"
-                onClick={() => setSheet(true)}
-              >
-                <Smartphone className="size-3.5 mr-1" /> Instalar en Pantalla de Inicio (PWA)
-              </Button>
-            </div>
+            <Button
+              variant="hairline"
+              size="default"
+              className="w-full text-xs"
+              onClick={() => setSheet(true)}
+            >
+              <Smartphone className="size-3.5 mr-1" /> Instalar en Pantalla de Inicio (PWA)
+            </Button>
 
             <p className="mt-1 text-center text-xs text-muted-foreground">
               Faltan{" "}
@@ -397,11 +363,18 @@ function CardPage() {
             <div className="space-y-2 pt-1">
               <Button
                 type="button"
-                onClick={downloadApplePass}
+                onClick={() => {
+                  setAppleWalletOpen(false);
+                  setSheet(true);
+                }}
                 className="w-full bg-white text-black hover:bg-neutral-200 font-semibold text-xs"
               >
-                <Download className="size-3.5 mr-1.5" /> Descargar Pase Apple Wallet (.pkpass)
+                <Smartphone className="size-3.5 mr-1.5" /> Guardar en Pantalla de Inicio (iPhone)
               </Button>
+
+              <p className="text-[10.5px] text-center text-neutral-400">
+                El pase nativo `.pkpass` se activa cuando el comercio vincula su certificado Apple Developer.
+              </p>
 
               <button
                 type="button"
