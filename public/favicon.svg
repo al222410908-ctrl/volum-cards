@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 32">
+  <rect
+    x="2.5"
+    y="4.5"
+    width="24"
+    height="16.5"
+    rx="3.5"
+    transform="rotate(-11 14.5 12.75)"
+    fill="#27272A"
+  />
+  <rect
+    x="7.5"
+    y="10.5"
+    width="26"
+    height="17.5"
+    rx="3.5"
+    fill="#18181B"
+    stroke="#FFFFFF"
+    stroke-width="1.8"
+  />
+  <circle cx="21.2" cy="19.25" r="2.7" fill="#D97706" />
+  <path
+    d="M25.4 16.4 A4.2 4.2 0 0 1 25.4 22.1"
+    fill="none"
+    stroke="#D97706"
+    stroke-width="1.9"
+    stroke-linecap="round"
+  />
+  <path
+    d="M28.1 14.6 A6.8 6.8 0 0 1 28.1 23.9"
+    fill="none"
+    stroke="#D97706"
+    stroke-width="1.9"
+    stroke-linecap="round"
+  />
+</svg>
