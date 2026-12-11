@@ -572,6 +572,46 @@ function RulesPage() {
               </Field>
             </div>
 
+            {/* Editor de Mini-Menú (3 productos/servicios estrella) */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="label-mono">Favoritos de la casa (Mini-Menú 3D)</span>
+                <span className="text-[11px] text-muted-foreground">Hasta 3 productos o servicios</span>
+              </div>
+              <div className="grid gap-2">
+                {[0, 1, 2].map((idx) => {
+                  const list = rules?.menuHighlights ?? [];
+                  const item = list[idx] ?? { name: "", price: "" };
+                  const updateItem = (patch: { name?: string; price?: string }) => {
+                    const next = [0, 1, 2].map((i) => ({
+                      name: list[i]?.name ?? "",
+                      price: list[i]?.price ?? "",
+                    }));
+                    next[idx] = { ...next[idx]!, ...patch };
+                    updateRules({
+                      menuHighlights: next.filter((m) => m.name.trim() || m.price.trim()),
+                    });
+                  };
+                  return (
+                    <div key={idx} className="grid grid-cols-[1fr_115px] gap-2">
+                      <input
+                        className={inputCls}
+                        placeholder={`Producto / servicio #${idx + 1}`}
+                        value={item.name}
+                        onChange={(e) => updateItem({ name: e.target.value })}
+                      />
+                      <input
+                        className={inputCls}
+                        placeholder="$75 MXN"
+                        value={item.price}
+                        onChange={(e) => updateItem({ price: e.target.value })}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="flex items-center justify-between p-3.5 rounded-xl border border-hairline bg-graphite/40">
               <div className="space-y-0.5">
                 <span className="text-xs font-semibold text-foreground">

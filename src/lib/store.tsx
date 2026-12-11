@@ -284,6 +284,54 @@ export function VolumProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (typeof window === "undefined") return;
 
+    // A0. Cargar configuración/reglas e identidad 3D del negocio desde Supabase
+    supabase
+      .from("businesses")
+      .select("*")
+      .eq("id", state.bizId)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (!error && data) {
+          let extra: Partial<Rules> = {};
+          let customLogoUrl: string | undefined;
+          if (typeof data.logo_url === "string" && data.logo_url.startsWith('{"v":1,')) {
+            try {
+              const parsed = JSON.parse(data.logo_url) as { logo?: string; extra?: Partial<Rules> };
+              customLogoUrl = parsed.logo;
+              extra = parsed.extra ?? {};
+            } catch {}
+          } else if (typeof data.logo_url === "string" && data.logo_url) {
+            customLogoUrl = data.logo_url;
+          }
+
+          setState((s) => ({
+            ...s,
+            rules: {
+              ...s.rules,
+              [state.bizId]: {
+                ...(s.rules[state.bizId] ?? {
+                  venue: data.venue || "Mi Negocio",
+                  goal: 8,
+                  unit: "Consumo",
+                  unitPlural: "Consumos",
+                  reward: "Premio de Fidelidad",
+                  placeId: "",
+                }),
+                ...extra,
+                venue: data.venue || s.rules[state.bizId]?.venue || "Mi Negocio",
+                goal: ([5, 6, 8, 10].includes(Number(data.goal)) ? Number(data.goal) : 8) as StampGoal,
+                unit: data.unit || s.rules[state.bizId]?.unit || "Consumo",
+                unitPlural: data.unit_plural || s.rules[state.bizId]?.unitPlural || "Consumos",
+                reward: data.reward || s.rules[state.bizId]?.reward || "Premio de Fidelidad",
+                placeId: data.place_id ?? s.rules[state.bizId]?.placeId ?? "",
+                ...(customLogoUrl ? { customLogoUrl } : {}),
+              },
+            },
+          }));
+        }
+      })
+      .catch(() => {});
+
     // A. Cargar balances existentes desde Supabase
     supabase
       .from("balances")
@@ -836,7 +884,7 @@ export function VolumProvider({ children }: { children: ReactNode }) {
         ]),
       );
 
-      // Despachar al backend persistente
+      // Despachar al backend persistente y a Supabase businesses
       if (typeof window !== "undefined") {
         fetch("/api/admin/rules", {
           method: "POST",
@@ -846,6 +894,24 @@ export function VolumProvider({ children }: { children: ReactNode }) {
             patch,
           }),
         }).catch(() => {});
+
+        try {
+          const { customLogoUrl, ...rest } = rules;
+          const packed = JSON.stringify({ v: 1, logo: customLogoUrl, extra: rest });
+          supabase
+            .from("businesses")
+            .upsert({
+              id: s.bizId,
+              venue: rules.venue,
+              goal: rules.goal,
+              unit: rules.unit,
+              unit_plural: rules.unitPlural,
+              reward: rules.reward,
+              place_id: rules.placeId || null,
+              logo_url: packed,
+            })
+            .then(() => {});
+        } catch {}
       }
 
       return {
@@ -1107,31 +1173,36 @@ export function VolumProvider({ children }: { children: ReactNode }) {
         unitPlural: input.unitPlural,
         reward: input.reward,
         placeId: input.placeId || `ChIJ-${newBizId}`,
+        welcomeStamps: 1,
+        city: input.city,
+        about: `${input.venue} — ${input.category} en ${input.city}.`,
+        showWatermark: true,
       };
 
-      const initialBalance = {
-        [HERO_CUSTOMER_ID]: {
-          stamps: Math.max(0, finalRules.goal - 2),
-          redeemed: 1,
-          lastVisit: Date.now() - 3600000,
-          lastStampAt: 0,
-        },
-      };
-
-      const initialTxn: Txn = {
-        id: `init-${Date.now()}`,
-        customerId: HERO_CUSTOMER_ID,
-        kind: "stamp",
-        at: Date.now() - 3600000,
-        source: "admin",
-      };
+      try {
+        const { customLogoUrl, ...rest } = finalRules;
+        supabase
+          .from("businesses")
+          .upsert({
+            id: newBizId,
+            venue: finalRules.venue,
+            category: input.category,
+            goal: finalRules.goal,
+            unit: finalRules.unit,
+            unit_plural: finalRules.unitPlural,
+            reward: finalRules.reward,
+            place_id: finalRules.placeId || null,
+            logo_url: JSON.stringify({ v: 1, logo: customLogoUrl, extra: rest }),
+          })
+          .then(() => {});
+      } catch {}
 
       setState((s) => ({
         ...s,
         bizId: newBizId,
         rules: { ...s.rules, [newBizId]: finalRules },
-        balances: { ...s.balances, [newBizId]: initialBalance },
-        txns: { ...s.txns, [newBizId]: [initialTxn] },
+        balances: { ...s.balances, [newBizId]: {} },
+        txns: { ...s.txns, [newBizId]: [] },
       }));
 
       if (!needsVerification) {
@@ -1155,14 +1226,7 @@ export function VolumProvider({ children }: { children: ReactNode }) {
     placeId: `ChIJ-${state.bizId}`,
   };
 
-  const currentBalances = state.balances[state.bizId] ?? {
-    [HERO_CUSTOMER_ID]: {
-      stamps: 6,
-      redeemed: 1,
-      lastVisit: Date.now() - 3600000,
-      lastStampAt: 0,
-    },
-  };
+  const currentBalances = state.balances[state.bizId] ?? {};
 
   const currentTxns = state.txns[state.bizId] ?? [];
   const currentPreset = getBusinessPreset(state.bizId, currentRules, user?.venueName);
