@@ -1,17 +1,21 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Gift,
+  Image as ImageIcon,
   KeyRound,
   Lock,
   MessageCircle,
+  Palette,
   Plus,
   Printer,
   RotateCcw,
   ShieldCheck,
   Sparkles,
   Trash2,
+  Upload,
   UserCheck,
   Users,
+  Wand2,
   Zap,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -22,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { PageHead } from "@/components/volum/admin-bits";
 import { WalletPass } from "@/components/volum/WalletPass";
 import { STAMP_GOAL_OPTIONS, STAMP_ICON_OPTIONS } from "@/lib/businesses";
+import { compressImageFile, extractCardStyleFromImage } from "@/lib/card-style-extractor";
 import { HERO_CUSTOMER_ID, customerById, passSerial, type StaffMember, useVolum } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -66,6 +71,47 @@ function RulesPage() {
   useEffect(() => {
     setActiveTab(searchTab);
   }, [searchTab]);
+
+  // Estado de análisis IA de identidad visual
+  const [analyzingStyle, setAnalyzingStyle] = useState(false);
+
+  const handleAnalyzeCardImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAnalyzingStyle(true);
+    try {
+      const style = await extractCardStyleFromImage(file);
+      updateRules({
+        customColor: style.primaryHex,
+        customAccentColor: style.accentHex,
+        customCardBgUrl: style.bgDataUrl,
+        customCardTone: style.tone,
+        customStyleLabel: style.styleLabel,
+      });
+      toast.success(`Estilo "${style.styleLabel}" replicado en tu tarjeta`, {
+        description: `Color detectado: ${style.primaryHex}`,
+      });
+    } catch {
+      toast.error("No se pudo analizar la imagen. Prueba con PNG o JPG.");
+    } finally {
+      setAnalyzingStyle(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleUploadLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file, 256, 0.85);
+      updateRules({ customLogoUrl: dataUrl });
+      toast.success("Logo aplicado a tu tarjeta 3D");
+    } catch {
+      toast.error("No se pudo cargar el logo.");
+    } finally {
+      e.target.value = "";
+    }
+  };
 
   // Estado para nuevo cajero
   const [newCashierName, setNewCashierName] = useState("");
@@ -389,6 +435,81 @@ function RulesPage() {
                       onChange={(e) => updateRules({ placeId: e.target.value })}
                     />
                   </Field>
+                </div>
+
+                {/* RÉPLICA VISUAL CON IA DESDE TARJETA / CARTA EXISTENTE */}
+                <div className="rounded-xl border border-brand/30 bg-brand/5 p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                        <Wand2 className="size-4 text-brand" />
+                        <span>Replicar diseño desde tu tarjeta o carta actual (IA)</span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        Sube una foto de tu tarjeta física, logo o menú; extraemos tus colores, tono y textura para
+                        replicarlos en tu tarjeta 3D.
+                      </p>
+                    </div>
+                    {rules?.customStyleLabel && (
+                      <span className="shrink-0 rounded-full border border-brand/30 bg-card px-2 py-0.5 text-[10px] font-mono font-semibold text-brand">
+                        {rules.customStyleLabel}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-hairline bg-card px-3 py-2.5 text-xs font-semibold hover:border-brand/60 transition-colors">
+                      <Upload className="size-3.5 text-brand" />
+                      <span>{analyzingStyle ? "Analizando diseño..." : "Subir tarjeta / carta (IA)"}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleAnalyzeCardImage}
+                        disabled={analyzingStyle}
+                        className="hidden"
+                      />
+                    </label>
+
+                    <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-hairline bg-card px-3 py-2.5 text-xs font-semibold hover:border-brand/60 transition-colors">
+                      <ImageIcon className="size-3.5 text-brand" />
+                      <span>{rules?.customLogoUrl ? "Cambiar logo propio" : "Subir logo propio"}</span>
+                      <input type="file" accept="image/*" onChange={handleUploadLogo} className="hidden" />
+                    </label>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-hairline/60">
+                    <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <Palette className="size-3.5 text-brand" />
+                      <span>Color de marca:</span>
+                      <input
+                        type="color"
+                        value={rules?.customColor || "#D97706"}
+                        onChange={(e) => updateRules({ customColor: e.target.value })}
+                        className="h-7 w-10 cursor-pointer rounded border border-hairline bg-transparent p-0.5"
+                      />
+                      {rules?.customColor && (
+                        <span className="font-mono text-[10px] text-foreground">{rules.customColor}</span>
+                      )}
+                    </label>
+
+                    {(rules?.customColor || rules?.customLogoUrl || rules?.customCardBgUrl) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateRules({
+                            customColor: undefined,
+                            customAccentColor: undefined,
+                            customLogoUrl: undefined,
+                            customCardBgUrl: undefined,
+                            customStyleLabel: undefined,
+                          })
+                        }
+                        className="text-[11px] font-mono text-muted-foreground hover:text-destructive underline"
+                      >
+                        Restaurar estilo base
+                      </button>
+                    )}
+                  </div>
                 </div>
 
             <div className="grid gap-2">

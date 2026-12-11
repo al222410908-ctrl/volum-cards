@@ -98,6 +98,13 @@ export interface Rules {
   businessWhatsapp?: string;
   menuHighlights?: MenuHighlight[];
   showWatermark?: boolean;
+  // Identidad visual propia / Réplica de tarjeta
+  customLogoUrl?: string;
+  customColor?: string;
+  customAccentColor?: string;
+  customCardBgUrl?: string;
+  customCardTone?: "auto" | "light" | "dark";
+  customStyleLabel?: string;
 }
 
 export type TxnSource = "pos" | "card" | "admin";

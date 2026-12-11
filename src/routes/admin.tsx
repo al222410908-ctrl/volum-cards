@@ -42,8 +42,7 @@ const NAV: NavItem[] = [
   { to: "/admin", label: "Inicio", icon: Home },
   { to: "/admin/pases", label: "Pases", icon: CreditCard },
   { to: "/pos", label: "Terminal POS", icon: ScanLine },
-  { to: "/admin/reglas", search: { tab: "reglas" }, label: "Reglas de Lealtad", icon: SlidersHorizontal },
-  { to: "/admin/reglas", search: { tab: "config" }, label: "Configuración", icon: Store },
+  { to: "/admin/reglas", label: "Reglas y Negocio", icon: SlidersHorizontal },
   { to: "/admin/analitica", label: "Analítica", icon: BarChart3 },
   { to: "/admin/kit", label: "Kit Mostrador", icon: Printer },
 ];
@@ -185,7 +184,7 @@ function AdminLayout() {
             </Link>
           </div>
           <BottomLink item={NAV[3]!} shortLabel="Reglas" />
-          <BottomLink item={NAV[4]!} shortLabel="Negocio" />
+          <BottomLink item={NAV[5]!} shortLabel="Kit" />
         </div>
       </nav>
     </div>

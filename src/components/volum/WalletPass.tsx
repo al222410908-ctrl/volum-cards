@@ -56,6 +56,12 @@ export function WalletPass({
     : preset.menuHighlights) ?? [];
   const showWatermark = rules.showWatermark !== false;
 
+  const customStyleVars = rules.customColor
+    ? ({
+        "--brand": rules.customColor,
+      } as React.CSSProperties)
+    : undefined;
+
   const whatsappContactHref = rules.businessWhatsapp
     ? `https://wa.me/${rules.businessWhatsapp.replace(/[^0-9]/g, "")}?text=${encodeURIComponent(
         `Hola ${rules.venue}, soy ${customer.name} y te escribo desde mi tarjeta digital Stamply.`,
@@ -63,7 +69,7 @@ export function WalletPass({
     : undefined;
 
   return (
-    <div className={cn("card-3d-scene w-full max-w-[380px]", className)}>
+    <div className={cn("card-3d-scene w-full max-w-[380px]", className)} style={customStyleVars}>
       <div className={cn("card-3d-inner relative w-full", flipped && "is-flipped")}>
         {/* ==================== FRENTE DE LA TARJETA ==================== */}
         <article
@@ -73,11 +79,28 @@ export function WalletPass({
           )}
           aria-hidden={flipped}
         >
+          {/* Fondo opcional replicado de la tarjeta física del negocio */}
+          {rules.customCardBgUrl && (
+            <div
+              className="pointer-events-none absolute inset-0 opacity-[0.14] bg-cover bg-center"
+              style={{ backgroundImage: `url(${rules.customCardBgUrl})` }}
+              aria-hidden
+            />
+          )}
+
           {/* Header */}
-          <div className="flex items-center gap-3 px-5 pt-5">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand text-brand-foreground shadow-sm">
-              <Icon className="size-5" strokeWidth={2.2} />
-            </span>
+          <div className="relative flex items-center gap-3 px-5 pt-5">
+            {rules.customLogoUrl ? (
+              <img
+                src={rules.customLogoUrl}
+                alt={`Logo ${rules.venue}`}
+                className="size-10 shrink-0 rounded-xl object-cover border border-hairline bg-card shadow-sm"
+              />
+            ) : (
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand text-brand-foreground shadow-sm">
+                <Icon className="size-5" strokeWidth={2.2} />
+              </span>
+            )}
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <span className="label-mono truncate">{preset.category}</span>
