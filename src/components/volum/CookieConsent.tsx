@@ -193,7 +193,17 @@ export function LegalFooter({ className }: { className?: string }) {
   return (
     <footer className={`border-t border-hairline py-6 text-xs text-muted-foreground ${className || ""}`}>
       <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 sm:flex-row">
-        <span className="font-mono text-[11px]">© {new Date().getFullYear()} Stamply · AV Tech Solutions</span>
+        <span className="font-mono text-[11px]">
+          © {new Date().getFullYear()} Stamply ·{" "}
+          <a
+            href="https://avtechsolutions.duckdns.org/"
+            target="_blank"
+            rel="noreferrer"
+            className="underline underline-offset-4 hover:text-foreground transition-colors"
+          >
+            AV Tech Solutions
+          </a>
+        </span>
         <nav className="flex flex-wrap items-center justify-center gap-4 text-[11px] font-medium">
           <Link to="/terminos" className="hover:text-foreground transition-colors">
             Términos de Uso
