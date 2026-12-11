@@ -41,11 +41,12 @@ const CATEGORIES = [
 
 function NuevoNegocioPage() {
   const navigate = useNavigate();
-  const { setBiz } = useVolum();
+  const { setBiz, updateRules } = useVolum();
 
   const [selectedCat, setSelectedCat] = useState(CATEGORIES[0]);
   const [venue, setVenue] = useState("");
   const [city, setCity] = useState("Monterrey, N.L.");
+  const [about, setAbout] = useState("");
   const [goal, setGoal] = useState<StampGoal>(8);
   const [unit, setUnit] = useState(CATEGORIES[0].unit);
   const [unitPlural, setUnitPlural] = useState(CATEGORIES[0].unitPlural);
@@ -88,6 +89,10 @@ function NuevoNegocioPage() {
         setCreatedBiz({ bizId: data.business.bizId, venue: data.business.rules.venue });
         // Cambiar comercio activo en el frontend
         setBiz(data.business.bizId as any);
+        const defaultAbout =
+          about.trim() ||
+          `${venue.trim()} — ${selectedCat.label} en ${city}. Programa oficial de lealtad digital.`;
+        updateRules({ about: defaultAbout, city });
       }
     } catch (err) {
       console.error(err);
@@ -279,6 +284,17 @@ function NuevoNegocioPage() {
                   onChange={(e) => setReward(e.target.value)}
                   placeholder="ej. 1 Orden de Tacos al Pastor Gratis"
                   className="w-full bg-background border border-hairline rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-brand font-medium"
+                />
+              </div>
+
+              <div className="space-y-1 pt-1">
+                <span className="text-xs text-muted-foreground">Acerca de tu negocio (aparece al girar la tarjeta 3D)</span>
+                <textarea
+                  rows={2}
+                  value={about}
+                  onChange={(e) => setAbout(e.target.value)}
+                  placeholder={`Ej. ${selectedCat.label} con atención personalizada y productos frescos todos los días.`}
+                  className="w-full bg-background border border-hairline rounded-lg px-3 py-2 text-xs text-foreground focus:outline-none focus:border-brand"
                 />
               </div>
 

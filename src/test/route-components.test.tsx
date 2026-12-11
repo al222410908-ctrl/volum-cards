@@ -68,4 +68,12 @@ describe("App Route Integration & Error Boundary Prevention", () => {
     });
     expect(container).toBeTruthy();
   });
+
+  it("renders /admin/reglas without showing 'Esta página no cargó'", async () => {
+    const { container } = renderRoute("/admin/reglas");
+    await waitFor(() => {
+      expect(screen.queryByText("Esta página no cargó")).toBeNull();
+    });
+    expect(container).toBeTruthy();
+  });
 });

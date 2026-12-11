@@ -43,6 +43,7 @@ export const Route = createFileRoute("/card")({
   validateSearch: (search: Record<string, unknown>) => ({
     bizId: typeof search.bizId === "string" ? search.bizId : undefined,
     customerId: typeof search.customerId === "string" ? search.customerId : undefined,
+    ref: typeof search.ref === "string" ? search.ref : undefined,
   }),
   head: () => ({
     meta: [
@@ -58,8 +59,8 @@ export const Route = createFileRoute("/card")({
 });
 
 function CardPage() {
-  const { bizId: searchBizId, customerId: searchCustomerId } = Route.useSearch();
-  const { preset, rules, balanceOf, bizId, setBiz, stamp, redeemReward } = useVolum();
+  const { bizId: searchBizId, customerId: searchCustomerId, ref: referralCode } = Route.useSearch();
+  const { preset, rules, balanceOf, bizId, setBiz, stamp, grantWelcomeStamps, redeemReward } = useVolum();
 
   // Si se abrió desde un QR con un comercio específico (ej: TACOS LOS HEWRMANOS)
   useEffect(() => {
@@ -135,13 +136,20 @@ function CardPage() {
       };
 
       await saveCustomerProfile(newCust, activeBizId);
+      const initialBal = grantWelcomeStamps(newCust.id, activeBizId);
       setCustomer(newCust);
       setOnboardingOpen(false);
       sfx.stamp();
       fireRewardConfetti();
-      toast.success(`¡Bienvenido, ${newCust.name}!`, {
-        description: `Tu tarjeta digital de ${venue} está lista para acumular sellos.`,
-      });
+      if (initialBal.stamps > 0) {
+        toast.success(`¡Bienvenido, ${newCust.name}!`, {
+          description: `Regalo de bienvenida: ya tienes ${initialBal.stamps} ${initialBal.stamps === 1 ? "sello" : "sellos"} en ${venue}${referralCode ? " (por invitación)" : ""}.`,
+        });
+      } else {
+        toast.success(`¡Bienvenido, ${newCust.name}!`, {
+          description: `Tu tarjeta digital de ${venue} está lista para acumular sellos.`,
+        });
+      }
     } catch {
       setRegisterError("Ocurrió un error al guardar tu tarjeta. Intenta de nuevo.");
     } finally {
@@ -154,6 +162,12 @@ function CardPage() {
     if (res.ok) {
       sfx.stamp();
       setImpactKey(Date.now());
+      if (res.unlockedMilestone && rules?.milestoneReward) {
+        setTimeout(() => sfx.reward(), 200);
+        toast.success(`¡Premio intermedio desbloqueado!`, {
+          description: `Reclama en caja: ${rules.milestoneReward}`,
+        });
+      }
       if (isComplete(res.balance.stamps, goal)) {
         setTimeout(() => sfx.reward(), 260);
         toast.success("¡Meta completada!", { description: `Ya puedes canjear: ${reward}` });
@@ -289,6 +303,44 @@ function CardPage() {
               {unitPlural.toLowerCase()} para tu {reward.toLowerCase()}.
             </p>
           </div>
+        </div>
+
+        {/* Invita a un amigo (Modo Referidos) */}
+        <div className="surface mt-4 rounded-2xl p-4 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+              <Share2 className="size-3.5 text-brand shrink-0" />
+              <span className="truncate">Invita a un amigo a {venue}</span>
+            </div>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              Comparte tu enlace para que reciba sello de bienvenida al registrarse.
+            </p>
+          </div>
+          <Button
+            variant="hairline"
+            size="sm"
+            className="shrink-0 text-xs"
+            onClick={() => {
+              const url =
+                typeof window !== "undefined"
+                  ? `${window.location.origin}/card?bizId=${encodeURIComponent(activeBizId)}&ref=${encodeURIComponent(customer.id)}`
+                  : "";
+              if (typeof navigator !== "undefined" && navigator.share) {
+                navigator
+                  .share({
+                    title: `Tarjeta de ${venue}`,
+                    text: `¡Saca tu tarjeta de sellos de ${venue} sin descargar apps!`,
+                    url,
+                  })
+                  .catch(() => {});
+              } else if (typeof navigator !== "undefined" && navigator.clipboard) {
+                navigator.clipboard.writeText(url);
+                toast.success("Enlace de invitación copiado");
+              }
+            }}
+          >
+            Compartir
+          </Button>
         </div>
       </main>
 

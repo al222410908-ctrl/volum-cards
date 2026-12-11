@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { Check, Gift } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -15,6 +15,7 @@ export function StampGrid({
   stamps,
   icon: Icon,
   impactKey,
+  milestoneAt,
   size = "md",
 }: {
   goal: number;
@@ -22,6 +23,8 @@ export function StampGrid({
   icon: LucideIcon;
   /** Changes when a new stamp lands, to replay the impact animation. */
   impactKey?: number | undefined;
+  /** Optional mid-card reward milestone slot (1-indexed, < goal). */
+  milestoneAt?: number | undefined;
   size?: "sm" | "md";
 }) {
   return (
@@ -29,14 +32,17 @@ export function StampGrid({
       {Array.from({ length: goal }, (_, i) => {
         const filled = i < stamps;
         const latest = i === stamps - 1;
+        const isMilestone = Boolean(milestoneAt && milestoneAt > 0 && milestoneAt < goal && i + 1 === milestoneAt);
         return (
           <div
             key={i}
             data-stamp={filled ? "filled" : "empty"}
+            data-milestone={isMilestone ? "true" : undefined}
             className={cn(
-              "relative grid place-items-center rounded-full",
+              "relative grid place-items-center rounded-full transition-all",
               size === "sm" ? "h-9" : "aspect-square",
               filled ? "bg-brand text-brand-foreground" : "die-cut text-muted-foreground/40",
+              !filled && isMilestone && "ring-1 ring-amber-400/70 text-amber-400",
               size === "sm" && "rounded-md",
             )}
           >
@@ -47,6 +53,8 @@ export function StampGrid({
               >
                 <Icon className={size === "sm" ? "size-4" : "size-[44%]"} strokeWidth={2.2} />
               </span>
+            ) : isMilestone ? (
+              <Gift className={size === "sm" ? "size-3.5 text-amber-400" : "size-[40%] text-amber-400"} strokeWidth={2.2} />
             ) : (
               <span className="num text-[10px]">{String(i + 1).padStart(2, "0")}</span>
             )}

@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
+  Gift,
   KeyRound,
   Lock,
   MessageCircle,
@@ -7,9 +8,11 @@ import {
   Printer,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
   Trash2,
   UserCheck,
   Users,
+  Zap,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
@@ -18,7 +21,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PageHead } from "@/components/volum/admin-bits";
 import { WalletPass } from "@/components/volum/WalletPass";
-import { STAMP_GOAL_OPTIONS } from "@/lib/businesses";
+import { STAMP_GOAL_OPTIONS, STAMP_ICON_OPTIONS } from "@/lib/businesses";
 import { HERO_CUSTOMER_ID, customerById, passSerial, type StaffMember, useVolum } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -101,6 +104,22 @@ function RulesPage() {
     const updated = staffList.filter((s) => s.id !== id);
     updateRules({ staff: updated });
     toast.info("Cajero eliminado");
+  };
+
+  const WEEKDAYS = [
+    { day: 1, label: "Lun" },
+    { day: 2, label: "Mar" },
+    { day: 3, label: "Mié" },
+    { day: 4, label: "Jue" },
+    { day: 5, label: "Vie" },
+    { day: 6, label: "Sáb" },
+    { day: 0, label: "Dom" },
+  ];
+
+  const doubleDays = rules?.doubleStampDays ?? [];
+  const toggleDoubleDay = (day: number) => {
+    const next = doubleDays.includes(day) ? doubleDays.filter((d) => d !== day) : [...doubleDays, day];
+    updateRules({ doubleStampDays: next });
   };
 
   return (
@@ -210,13 +229,196 @@ function RulesPage() {
             </Field>
           </form>
 
+          {/* MECÁNICAS DE RETENCIÓN (BIENVENIDA, INTERMEDIO Y 2x) */}
+          <div className="surface rounded-2xl p-6 space-y-5">
+            <div className="flex items-center gap-2 pb-2 border-b border-hairline">
+              <Sparkles className="size-4 text-brand" />
+              <span className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
+                2. Mecánicas de Retención Inteligente
+              </span>
+            </div>
+
+            {/* Sello de bienvenida */}
+            <div className="grid gap-2">
+              <span className="label-mono">Sellos de bienvenida al registrarse</span>
+              <div className="grid grid-cols-3 gap-2">
+                {[0, 1, 2].map((count) => (
+                  <button
+                    key={count}
+                    type="button"
+                    onClick={() => updateRules({ welcomeStamps: count })}
+                    className={cn(
+                      "press flex h-10 items-center justify-center rounded-lg border border-hairline text-xs font-semibold transition-colors",
+                      (rules?.welcomeStamps ?? 1) === count
+                        ? "border-brand bg-brand text-brand-foreground"
+                        : "bg-graphite text-muted-foreground hover:bg-graphite-2 hover:text-foreground",
+                    )}
+                  >
+                    {count === 0 ? "Ninguno (0)" : `+${count} ${count === 1 ? "sello" : "sellos"}`}
+                  </button>
+                ))}
+              </div>
+              <span className="text-xs text-muted-foreground">
+                Regalar 1 sello al abrir la tarjeta aumenta drásticamente la probabilidad de segunda visita.
+              </span>
+            </div>
+
+            {/* Premio intermedio */}
+            <div className="grid gap-3 sm:grid-cols-[140px_1fr]">
+              <Field label="Premio intermedio en">
+                <select
+                  className={inputCls}
+                  value={rules?.milestoneAt ?? 0}
+                  onChange={(e) => updateRules({ milestoneAt: Number(e.target.value) })}
+                >
+                  <option value={0}>Desactivado</option>
+                  {Array.from({ length: Math.max(0, (rules?.goal ?? 8) - 2) }, (_, idx) => idx + 2).map((n) => (
+                    <option key={n} value={n}>
+                      Sello #{n}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="¿Qué gana a mitad de tarjeta?" hint="Ej. Topping gratis, bebida chica o 15% desc.">
+                <input
+                  className={inputCls}
+                  placeholder="Ej. Bebida chica o topping gratis"
+                  value={rules?.milestoneReward ?? ""}
+                  onChange={(e) => updateRules({ milestoneReward: e.target.value })}
+                />
+              </Field>
+            </div>
+
+            {/* Días de doble sello */}
+            <div className="grid gap-2">
+              <div className="flex items-center gap-1.5">
+                <Zap className="size-3.5 text-amber-400" />
+                <span className="label-mono">Días de Doble Sello (2x) para días flojos</span>
+              </div>
+              <div className="grid grid-cols-7 gap-1.5">
+                {WEEKDAYS.map((w) => {
+                  const active = doubleDays.includes(w.day);
+                  return (
+                    <button
+                      key={w.day}
+                      type="button"
+                      onClick={() => toggleDoubleDay(w.day)}
+                      className={cn(
+                        "press h-10 rounded-lg border text-xs font-semibold transition-colors",
+                        active
+                          ? "border-amber-400 bg-amber-500/20 text-amber-300"
+                          : "border-hairline bg-graphite text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {w.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* PERSONALIZACIÓN VISUAL & REVERSO 3D (MINI-WEB) */}
+          <div className="surface rounded-2xl p-6 space-y-5">
+            <div className="flex items-center gap-2 pb-2 border-b border-hairline">
+              <Gift className="size-4 text-brand" />
+              <span className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
+                3. Tarjeta 3D & Mini-Perfil del Negocio
+              </span>
+            </div>
+
+            <div className="grid gap-2">
+              <span className="label-mono">Ícono de los sellos</span>
+              <div className="grid grid-cols-5 gap-2">
+                {STAMP_ICON_OPTIONS.map((opt) => {
+                  const OptIcon = opt.icon;
+                  const active = (rules?.stampIconKey ?? "auto") === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => updateRules({ stampIconKey: opt.key })}
+                      className={cn(
+                        "press flex flex-col items-center justify-center gap-1 rounded-lg border py-2 text-[10px] font-medium transition-colors",
+                        active
+                          ? "border-brand bg-brand/15 text-brand"
+                          : "border-hairline bg-graphite text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <OptIcon className="size-4" />
+                      <span className="truncate max-w-full px-1">{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <Field
+              label="Acerca del negocio (Reverso 3D)"
+              hint="Breve descripción de tu PyME que aparece al girar la tarjeta."
+            >
+              <textarea
+                rows={2}
+                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus:border-foreground/30"
+                placeholder="Ej. Café de especialidad tostado en lotes pequeños con panadería artesanal."
+                value={rules?.about ?? ""}
+                onChange={(e) => updateRules({ about: e.target.value })}
+              />
+            </Field>
+
+            <Field label="Promo del día (Reverso 3D)" hint="Se muestra al girar la tarjeta para ver información del local.">
+              <input
+                className={inputCls}
+                placeholder="Ej. Martes de doble sello antes de las 2:00 PM"
+                value={rules?.promoText ?? ""}
+                onChange={(e) => updateRules({ promoText: e.target.value })}
+              />
+            </Field>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Horarios de atención">
+                <input
+                  className={inputCls}
+                  placeholder="Lun–Sáb 8:00 – 20:00"
+                  value={rules?.hours ?? ""}
+                  onChange={(e) => updateRules({ hours: e.target.value })}
+                />
+              </Field>
+              <Field label="WhatsApp del negocio (opcional)" hint="Para que el cliente te escriba desde su tarjeta.">
+                <input
+                  className={inputCls}
+                  placeholder="+52 81 1234 5678"
+                  value={rules?.businessWhatsapp ?? ""}
+                  onChange={(e) => updateRules({ businessWhatsapp: e.target.value })}
+                />
+              </Field>
+            </div>
+
+            <div className="flex items-center justify-between p-3.5 rounded-xl border border-hairline bg-graphite/40">
+              <div className="space-y-0.5">
+                <span className="text-xs font-semibold text-foreground">
+                  Mostrar sello "VolumCards · AV Tech"
+                </span>
+                <p className="text-[11px] text-muted-foreground">
+                  Marca de agua discreta al pie de la tarjeta (Plan Básico / Viral).
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={rules?.showWatermark !== false}
+                onChange={(e) => updateRules({ showWatermark: e.target.checked })}
+                className="size-5 accent-brand cursor-pointer rounded"
+              />
+            </div>
+          </div>
+
           {/* CONTROL DE CAJEROS & SEGURIDAD ANTIFRAUDE */}
           <div className="surface rounded-2xl p-6 space-y-5">
             <div className="flex items-center justify-between pb-2 border-b border-hairline">
               <div className="flex items-center gap-2">
                 <Users className="size-4 text-brand" />
                 <span className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
-                  2. Control de Cajeros & Seguridad Antifraude
+                  4. Control de Cajeros & Seguridad Antifraude
                 </span>
               </div>
               <span className="text-xs font-mono text-muted-foreground">{staffList.length} cajeros</span>
@@ -360,12 +562,15 @@ function RulesPage() {
         </div>
 
         {/* Vista previa en vivo */}
-        <div className="grid gap-3">
-          <span className="label-mono">Vista previa en tiempo real</span>
+        <div className="grid gap-3 self-start lg:sticky lg:top-20">
+          <div className="flex items-center justify-between">
+            <span className="label-mono">Vista previa 3D en tiempo real</span>
+            <span className="text-[10px] font-mono text-muted-foreground">Toca "Info ↻" para girar</span>
+          </div>
           <WalletPass
             preset={preset}
             rules={rules}
-            balance={balanceOf(HERO_CUSTOMER_ID)}
+            stamps={balanceOf(HERO_CUSTOMER_ID).stamps}
             customer={hero}
             serial={passSerial(bizId, HERO_CUSTOMER_ID)}
             className="w-full max-w-full"

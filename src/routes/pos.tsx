@@ -17,6 +17,7 @@ import {
   UserCheck,
   Wifi,
   X,
+  Zap,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -24,8 +25,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { StampGrid } from "@/components/volum/StampGrid";
 import { useNow } from "@/hooks/use-now";
+import { resolveStampIcon } from "@/lib/businesses";
 import { fireRewardConfetti } from "@/lib/confetti";
-import { cooldownLeft, isComplete, STAMP_COOLDOWN_MS } from "@/lib/loyalty";
+import { cooldownLeft, isComplete, isDoubleStampDay, STAMP_COOLDOWN_MS } from "@/lib/loyalty";
 import { sfx } from "@/lib/sound";
 import { ThemeToggle } from "@/lib/theme";
 import { supabase } from "@/lib/supabase";
@@ -142,6 +144,12 @@ function PosPage() {
     if (res.ok) {
       sfx.stamp();
       setImpactKey(Date.now());
+      if (res.unlockedMilestone && rules?.milestoneReward) {
+        setTimeout(() => sfx.reward(), 180);
+        toast.success("¡Premio intermedio desbloqueado!", {
+          description: `${selected.name} alcanzó el sello ${rules.milestoneAt}: ${rules.milestoneReward}`,
+        });
+      }
       if (isComplete(res.balance.stamps, goal)) setTimeout(() => sfx.reward(), 240);
 
       // URL de WhatsApp para notificar al cliente al instante
@@ -155,7 +163,7 @@ function PosPage() {
         unitPlural,
       });
 
-      toast.success("¡Sello registrado!", {
+      toast.success(res.added > 1 ? `¡+${res.added} sellos registrados (2x)!` : "¡Sello registrado!", {
         description: `${selected.name} (${res.balance.stamps}/${goal} ${unitPlural}) • Por: ${activeCashier}`,
         action: {
           label: "📱 Enviar WhatsApp",
@@ -425,7 +433,7 @@ function PosPage() {
                   <input
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Nombre o teléfono"
+                    placeholder="Nombre o últimos 4 dígitos del teléfono"
                     aria-label="Buscar cliente"
                     className="h-11 w-full rounded-lg border border-hairline bg-graphite pl-9 pr-3 text-sm outline-none placeholder:text-muted-foreground focus:border-foreground/30"
                   />
@@ -488,10 +496,23 @@ function PosPage() {
                     </div>
 
                     <div className="mt-2">
-                      <StampGrid goal={goal} stamps={bal.stamps} icon={Icon} size="sm" impactKey={impactKey} />
+                      <StampGrid
+                        goal={goal}
+                        stamps={bal.stamps}
+                        icon={resolveStampIcon(rules?.stampIconKey, Icon)}
+                        milestoneAt={rules?.milestoneAt}
+                        size="sm"
+                        impactKey={impactKey}
+                      />
                     </div>
 
                     <div className="grid gap-2 pt-2">
+                      {isDoubleStampDay(rules?.doubleStampDays, now) && !complete && (
+                        <div className="flex items-center justify-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-500/10 py-1 text-[11px] font-mono font-semibold text-amber-300">
+                          <Zap className="size-3.5" /> HOY ES DÍA DE DOBLE SELLO (2x)
+                        </div>
+                      )}
+
                       <Button
                         variant="stamp"
                         size="xl"
@@ -504,6 +525,10 @@ function PosPage() {
                             <ShieldAlert className="!size-5" /> Antifraude ·{" "}
                             <span className="num">{Math.ceil(cd / 1000)}s</span>
                           </span>
+                        ) : isDoubleStampDay(rules?.doubleStampDays, now) ? (
+                          <>
+                            <Plus className="!size-6" strokeWidth={3} /> 2 SELLOS (2x)
+                          </>
                         ) : (
                           <>
                             <Plus className="!size-6" strokeWidth={3} /> 1 SELLO

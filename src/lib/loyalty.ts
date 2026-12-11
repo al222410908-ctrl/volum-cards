@@ -20,22 +20,48 @@ export function cooldownLeft(lastStampAt: number, now: number) {
 }
 
 export type StampResult =
-  | { ok: true; balance: Balance }
+  | { ok: true; balance: Balance; added: number; unlockedMilestone?: boolean }
   | { ok: false; reason: "full" | "cooldown" };
 
-/** Adds one stamp. Never exceeds the goal. Optionally enforces the anti-fraud cooldown. */
+/** Adds `count` stamps (default 1, e.g. 2 on double-stamp days). Never exceeds the goal. */
 export function addStamp(
   b: Balance,
   goal: number,
   now: number,
-  opts: { enforceCooldown?: boolean } = {},
+  opts: { enforceCooldown?: boolean; count?: number; milestoneAt?: number } = {},
 ): StampResult {
   if (isComplete(b.stamps, goal)) return { ok: false, reason: "full" };
   if (opts.enforceCooldown && cooldownLeft(b.lastStampAt, now) > 0)
     return { ok: false, reason: "cooldown" };
+  const requested = Math.max(1, Math.floor(opts.count ?? 1));
+  const nextStamps = Math.min(goal, b.stamps + requested);
+  const added = nextStamps - b.stamps;
+  const milestoneAt = opts.milestoneAt ?? 0;
+  const unlockedMilestone =
+    milestoneAt > 0 && milestoneAt < goal && b.stamps < milestoneAt && nextStamps >= milestoneAt;
   return {
     ok: true,
-    balance: { ...b, stamps: b.stamps + 1, lastVisit: now, lastStampAt: now },
+    added,
+    unlockedMilestone,
+    balance: { ...b, stamps: nextStamps, lastVisit: now, lastStampAt: now },
+  };
+}
+
+/** Checks whether `now` falls on one of the configured double-stamp weekdays (0=Sun..6=Sat). */
+export function isDoubleStampDay(doubleStampDays: number[] | undefined, now: number): boolean {
+  if (!doubleStampDays || doubleStampDays.length === 0) return false;
+  const day = new Date(now).getDay();
+  return doubleStampDays.includes(day);
+}
+
+/** Creates an initial balance for a newly registered customer, including optional welcome stamps. */
+export function createWelcomeBalance(welcomeStamps: number | undefined, goal: number, now: number): Balance {
+  const initial = clampToGoal(Math.max(0, Math.floor(welcomeStamps ?? 0)), Math.max(0, goal - 1));
+  return {
+    stamps: initial,
+    redeemed: 0,
+    lastVisit: now,
+    lastStampAt: 0,
   };
 }
 

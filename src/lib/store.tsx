@@ -1,8 +1,26 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { BIZ_ORDER, BUSINESSES, getBusinessPreset, type BizId, type BusinessPreset, type StampGoal } from "./businesses";
-import { addStamp, clampToGoal, redeem, type Balance, type RedeemResult, type StampResult } from "./loyalty";
+import {
+  BIZ_ORDER,
+  BUSINESSES,
+  getBusinessPreset,
+  type BizId,
+  type BusinessPreset,
+  type MenuHighlight,
+  type StampGoal,
+  type StampIconKey,
+} from "./businesses";
+import {
+  addStamp,
+  clampToGoal,
+  createWelcomeBalance,
+  isDoubleStampDay,
+  redeem,
+  type Balance,
+  type RedeemResult,
+  type StampResult,
+} from "./loyalty";
 import { supabase } from "./supabase";
 
 export interface Customer {
@@ -66,6 +84,20 @@ export interface Rules {
   requirePinForPos?: boolean;
   staff?: StaffMember[];
   whatsappTemplate?: string;
+  // Mecánicas de retención
+  welcomeStamps?: number;
+  milestoneAt?: number;
+  milestoneReward?: string;
+  doubleStampDays?: number[];
+  // Personalización visual & Reverso 3D (Mini-web)
+  stampIconKey?: StampIconKey;
+  about?: string;
+  city?: string;
+  promoText?: string;
+  hours?: string;
+  businessWhatsapp?: string;
+  menuHighlights?: MenuHighlight[];
+  showWatermark?: boolean;
 }
 
 export type TxnSource = "pos" | "card" | "admin";
@@ -99,6 +131,17 @@ function presetRules(p: BusinessPreset): Rules {
     unitPlural: p.unitPlural,
     reward: p.reward,
     placeId: p.placeId,
+    welcomeStamps: 1,
+    milestoneAt: p.goal >= 8 ? 4 : p.goal >= 6 ? 3 : 0,
+    milestoneReward: p.goal >= 6 ? "Beneficio sorpresa a mitad de tarjeta" : "",
+    doubleStampDays: [2], // Martes de doble sello por defecto
+    stampIconKey: "auto",
+    about: p.about ?? "",
+    city: p.city ?? "",
+    promoText: p.promoText ?? "",
+    hours: p.hours ?? "Lun–Sáb 9:00 – 20:00",
+    menuHighlights: p.menuHighlights ?? [],
+    showWatermark: true,
   };
 }
 
@@ -154,8 +197,9 @@ interface Ctx {
   stamp: (
     customerId: string,
     source: TxnSource,
-    opts?: { enforceCooldown?: boolean; stampedBy?: string },
+    opts?: { enforceCooldown?: boolean; stampedBy?: string; count?: number; autoDouble?: boolean },
   ) => StampResult;
+  grantWelcomeStamps: (customerId: string, bizIdOverride?: BizId) => Balance;
   redeemReward: (
     customerId: string,
     source: TxnSource,
@@ -536,8 +580,15 @@ export function VolumProvider({ children }: { children: ReactNode }) {
     const s = stateRef.current;
     const now = Date.now();
     const b = s.balances[s.bizId]?.[customerId] ?? EMPTY_BALANCE;
-    const goal = s.rules[s.bizId]?.goal ?? 8;
-    const res = addStamp(b, goal, now, opts);
+    const activeRules = s.rules[s.bizId];
+    const goal = activeRules?.goal ?? 8;
+    const doubleToday = opts?.autoDouble !== false && isDoubleStampDay(activeRules?.doubleStampDays, now);
+    const count = opts?.count ?? (doubleToday ? 2 : 1);
+    const res = addStamp(b, goal, now, {
+      enforceCooldown: opts?.enforceCooldown,
+      count,
+      milestoneAt: activeRules?.milestoneAt,
+    });
     if (res.ok) {
       const next: State = {
         ...s,
@@ -613,6 +664,48 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       }
     }
     return res;
+  }, []);
+
+  const grantWelcomeStamps = useCallback<Ctx["grantWelcomeStamps"]>((customerId, bizIdOverride) => {
+    const s = stateRef.current;
+    const targetBiz = bizIdOverride ?? s.bizId;
+    const existing = s.balances[targetBiz]?.[customerId];
+    if (existing && (existing.stamps > 0 || existing.redeemed > 0)) {
+      return existing;
+    }
+    const now = Date.now();
+    const activeRules = s.rules[targetBiz];
+    const goal = activeRules?.goal ?? 8;
+    const welcomeCount = activeRules?.welcomeStamps ?? 1;
+    const initial = createWelcomeBalance(welcomeCount, goal, now);
+
+    const next: State = {
+      ...s,
+      balances: {
+        ...s.balances,
+        [targetBiz]: { ...(s.balances[targetBiz] || {}), [customerId]: initial },
+      },
+    };
+    stateRef.current = next;
+    setState(next);
+
+    if (typeof window !== "undefined" && initial.stamps > 0) {
+      try {
+        supabase
+          .from("balances")
+          .upsert({
+            id: `${targetBiz}:${customerId}`,
+            biz_id: targetBiz,
+            customer_id: customerId,
+            stamps: initial.stamps,
+            redeemed: 0,
+            last_visit: initial.lastVisit,
+            last_stamp_at: 0,
+          })
+          .then(() => {});
+      } catch {}
+    }
+    return initial;
   }, []);
 
   const redeemReward = useCallback<Ctx["redeemReward"]>((customerId, source, opts) => {
@@ -942,6 +1035,7 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       logout,
       registerMerchant,
       stamp,
+      grantWelcomeStamps,
       redeemReward,
       updateRules,
       resetDemo,
@@ -959,6 +1053,7 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       logout,
       registerMerchant,
       stamp,
+      grantWelcomeStamps,
       redeemReward,
       updateRules,
       resetDemo,

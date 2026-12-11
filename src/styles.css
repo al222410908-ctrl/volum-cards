@@ -417,3 +417,27 @@ html[data-biz="vet"] {
     visibility: hidden;
   }
 }
+
+
+/* ---------- 3D Card Flip ---------- */
+.card-3d-scene {
+  perspective: 1400px;
+}
+
+.card-3d-inner {
+  transform-style: preserve-3d;
+  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.card-3d-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.card-3d-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.card-3d-back {
+  transform: rotateY(180deg);
+}
