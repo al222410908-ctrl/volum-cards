@@ -47,63 +47,6 @@ export const Route = createFileRoute("/login")({
   component: LoginPage,
 });
 
-const DEMO_ACCOUNTS = [
-  {
-    name: "Juanito Pérez",
-    venue: "Tueste Norte",
-    category: "Cafetería",
-    email: "juan@cafetueste.com",
-    bizId: "coffee",
-    icon: Coffee,
-    color: "from-amber-500/15 to-orange-500/5 border-amber-500/30 text-amber-700 dark:text-amber-400",
-  },
-  {
-    name: "Clarita Gómez",
-    venue: "Huella Clínica",
-    category: "Veterinaria",
-    email: "clara@huellavet.com",
-    bizId: "vet",
-    icon: PawPrint,
-    color: "from-emerald-500/15 to-teal-500/5 border-emerald-500/30 text-emerald-700 dark:text-emerald-400",
-  },
-  {
-    name: "Carlos Mendoza",
-    venue: "Navaja & Co.",
-    category: "Barbería",
-    email: "carlos@navajaco.com",
-    bizId: "barber",
-    icon: Scissors,
-    color: "from-blue-500/15 to-indigo-500/5 border-blue-500/30 text-blue-700 dark:text-blue-400",
-  },
-  {
-    name: "Rodrigo Alba",
-    venue: "Forja Studio",
-    category: "Gimnasio",
-    email: "rodrigo@forjastudio.com",
-    bizId: "gym",
-    icon: Dumbbell,
-    color: "from-red-500/15 to-rose-500/5 border-red-500/30 text-red-700 dark:text-red-400",
-  },
-  {
-    name: "Elena Ramos",
-    venue: "Bruma Spa",
-    category: "Spa & Bienestar",
-    email: "elena@brumaspa.com",
-    bizId: "spa",
-    icon: Flower2,
-    color: "from-pink-500/15 to-purple-500/5 border-pink-500/30 text-pink-700 dark:text-pink-400",
-  },
-  {
-    name: "Valentina Solís",
-    venue: "Atelier Lumen",
-    category: "Boutique",
-    email: "valentina@atelierlumen.com",
-    bizId: "boutique",
-    icon: ShoppingBag,
-    color: "from-violet-500/15 to-cyan-500/5 border-violet-500/30 text-violet-700 dark:text-violet-400",
-  },
-];
-
 const CATEGORIES = [
   {
     id: "coffee",
@@ -243,27 +186,6 @@ function LoginPage() {
     }
   };
 
-  // Login rápido de prueba con 1 clic -> Dashboard directo
-  const handleQuickDemo = async (demoEmail: string) => {
-    setEmail(demoEmail);
-    setPassword("password123");
-    setLoading(true);
-    setErrorMsg(null);
-    try {
-      const res = await login(demoEmail, "password123");
-      if (res.ok) {
-        toast.success("Acceso concedido");
-        navigate({ to: "/admin" });
-      } else {
-        setErrorMsg(res.error || "Error al autenticar");
-      }
-    } catch {
-      setErrorMsg("Error de conexión");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   // Paso 1 de Registro: Validar cuenta y pasar al Mini Test
   const handleAccountSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -362,50 +284,8 @@ function LoginPage() {
               </p>
             </div>
 
-            {/* Selector de perfiles de prueba con 1 clic */}
-            <section className="rounded-2xl bg-card border border-hairline shadow-sm p-4 md:p-6 backdrop-blur-xl">
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="size-4 text-brand" />
-                  <h2 className="text-xs font-mono uppercase tracking-wider text-muted-foreground">
-                    O entra al instante con una cuenta de prueba:
-                  </h2>
-                </div>
-                <span className="text-[11px] font-mono text-muted-foreground/60 hidden sm:inline">1-Click Directo al Dashboard</span>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-                {DEMO_ACCOUNTS.map((acc) => {
-                  const Icon = acc.icon;
-                  return (
-                    <button
-                      key={acc.email}
-                      type="button"
-                      onClick={() => handleQuickDemo(acc.email)}
-                      disabled={loading}
-                      className={cn(
-                        "flex flex-col items-start p-3 rounded-xl border text-left transition-all group hover:scale-[1.02] active:scale-[0.98]",
-                        acc.color,
-                        "bg-gradient-to-b"
-                      )}
-                    >
-                      <div className="flex items-center justify-between w-full mb-2">
-                        <Icon className="size-4 shrink-0 opacity-80 group-hover:opacity-100" />
-                        <span className="text-[9px] font-mono uppercase opacity-60 px-1 py-0.5 rounded bg-background/70">
-                          Demo
-                        </span>
-                      </div>
-                      <span className="font-semibold text-xs text-foreground leading-tight line-clamp-1">{acc.name}</span>
-                      <span className="text-[11px] text-foreground/80 line-clamp-1">{acc.venue}</span>
-                      <span className="text-[10px] font-mono text-muted-foreground mt-1">{acc.category}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
             {/* Login Card */}
-            <div className="max-w-md mx-auto rounded-2xl bg-card border border-hairline p-6 md:p-8 backdrop-blur-2xl shadow-2xl">
+            <div className="max-w-md mx-auto rounded-2xl bg-card border border-hairline p-6 md:p-8 backdrop-blur-2xl shadow-xl">
               {errorMsg && (
                 <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-mono">
                   {errorMsg}
@@ -429,15 +309,13 @@ function LoginPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-mono text-muted-foreground flex items-center gap-1.5">
-                      <Lock className="size-3.5" />
-                      <span>Contraseña</span>
-                    </label>
-                    <span className="text-[10px] font-mono text-muted-foreground/60">(demo: password123)</span>
-                  </div>
+                  <label className="text-xs font-mono text-muted-foreground flex items-center gap-1.5">
+                    <Lock className="size-3.5" />
+                    <span>Contraseña</span>
+                  </label>
                   <input
                     type="password"
+                    required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
