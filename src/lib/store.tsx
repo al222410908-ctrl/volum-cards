@@ -119,7 +119,7 @@ interface State {
 
 export const EMPTY_BALANCE: Balance = { stamps: 0, redeemed: 0, lastVisit: 0, lastStampAt: 0 };
 
-const STORAGE_KEY = "volumcards:v1";
+const STORAGE_KEY = "stamply:v2";
 const AUTH_USER_KEY = "volumcards:auth_user";
 const HOUR = 3_600_000;
 
@@ -145,26 +145,14 @@ function presetRules(p: BusinessPreset): Rules {
   };
 }
 
-function seed(now: number): State {
+function seed(_now: number): State {
   const rules = {} as State["rules"];
   const balances = {} as State["balances"];
   const txns = {} as State["txns"];
-  BIZ_ORDER.forEach((id, bi) => {
-    const r = presetRules(BUSINESSES[id]);
-    rules[id] = r;
+  BIZ_ORDER.forEach((id) => {
+    rules[id] = presetRules(BUSINESSES[id]);
     balances[id] = {};
-    CUSTOMERS.forEach((c, i) => {
-      const stamps = c.id === HERO_CUSTOMER_ID ? r.goal - 2 : (i * 3 + bi * 2) % (r.goal + 1);
-      const lastVisit = now - ((i * 7 + bi * 3) % 40) * HOUR - i * 13 * 60_000;
-      balances[id][c.id] = { stamps, redeemed: (i * 5 + bi) % 7, lastVisit, lastStampAt: 0 };
-    });
-    txns[id] = [3, 5, 8, 2, 11].map((ci, k) => ({
-      id: `seed-${id}-${k}`,
-      customerId: CUSTOMERS[ci]!.id,
-      kind: k === 2 ? "redeem" : "stamp",
-      at: now - (k + 1) * 9 * 60_000,
-      source: "pos",
-    }));
+    txns[id] = [];
   });
   return { bizId: "coffee", rules, balances, txns };
 }
@@ -1238,7 +1226,7 @@ export function getAllCustomers(): Customer[] {
       if (raw) custom = JSON.parse(raw);
     } catch {}
   }
-  return [...CUSTOMERS, ...custom];
+  return custom;
 }
 
 export function getStoredCustomerProfile(): Customer | null {

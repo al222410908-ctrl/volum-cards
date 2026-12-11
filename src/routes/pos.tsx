@@ -2,6 +2,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
   BatteryFull,
+  Camera,
+  CameraOff,
   Check,
   Delete,
   Gift,
@@ -19,7 +21,8 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import jsQR from "jsqr";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -84,12 +87,13 @@ function PosPage() {
   const unit = rules?.unit || "Consumo";
   const unitPlural = rules?.unitPlural || "Consumos";
 
-  const selected = selectedId ? customerById(selectedId) : undefined;
-  const bal = selectedId ? balanceOf(selectedId) : undefined;
-  const complete = bal ? isComplete(bal.stamps, goal) : false;
-  const cd = bal && now ? cooldownLeft(bal.lastStampAt, now) : 0;
-
   const [supabaseCustomers, setSupabaseCustomers] = useState<Customer[]>([]);
+  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const rafRef = useRef<number | null>(null);
 
   useEffect(() => {
     supabase
@@ -111,28 +115,135 @@ function PosPage() {
     return Array.from(map.values());
   }, [supabaseCustomers]);
 
+  const selected = useMemo(
+    () => (selectedId ? allAvailableCustomers.find((c) => c.id === selectedId) ?? customerById(selectedId) : undefined),
+    [selectedId, allAvailableCustomers],
+  );
+  const bal = selectedId ? balanceOf(selectedId) : undefined;
+  const complete = bal ? isComplete(bal.stamps, goal) : false;
+  const cd = bal && now ? cooldownLeft(bal.lastStampAt, now) : 0;
+
+  const stopCamera = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraActive(false);
+    setScanning(false);
+  }, []);
+
+  useEffect(() => {
+    return () => stopCamera();
+  }, [stopCamera]);
+
+  const handleDecodedQr = useCallback(
+    (raw: string) => {
+      const text = raw.trim();
+      if (!text) return;
+
+      // Extraer serial o customerId desde volumcards://pass/SERIAL?totp=... o URL ?customerId=...
+      let serialMatch = "";
+      const passMatch = text.match(/pass\/([^/?#]+)/i);
+      if (passMatch) serialMatch = passMatch[1];
+
+      let urlCustId = "";
+      try {
+        if (text.startsWith("http")) {
+          const u = new URL(text);
+          urlCustId = u.searchParams.get("customerId") || "";
+        }
+      } catch {}
+
+      const found = allAvailableCustomers.find(
+        (c) =>
+          c.id === text ||
+          c.id === urlCustId ||
+          (serialMatch && passSerial(bizId, c.id).toLowerCase() === serialMatch.toLowerCase()),
+      );
+
+      if (found) {
+        sfx.beep();
+        setSelectedId(found.id);
+        stopCamera();
+        toast.success(`Cliente escaneado: ${found.name}`);
+      } else {
+        sfx.deny();
+        stopCamera();
+        toast.error("QR no reconocido", {
+          description: "No encontramos este pase en la base de clientes.",
+        });
+      }
+    },
+    [allAvailableCustomers, bizId, stopCamera],
+  );
+
+  const startCamera = async () => {
+    setCameraError(null);
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setCameraError("Tu navegador no permite acceso a la cámara. Usa HTTPS o el buscador.");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false,
+      });
+      streamRef.current = stream;
+      setCameraActive(true);
+      setScanning(true);
+
+      requestAnimationFrame(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play().catch(() => {});
+        }
+      });
+
+      const scanFrame = () => {
+        const video = videoRef.current;
+        const canvas = canvasRef.current;
+        if (!video || !canvas || !streamRef.current) return;
+
+        if (video.readyState === video.HAVE_ENOUGH_DATA && video.videoWidth > 0) {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          const ctx = canvas.getContext("2d", { willReadFrequently: true });
+          if (ctx) {
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const code = jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: "dontInvert" });
+            if (code?.data) {
+              handleDecodedQr(code.data);
+              return;
+            }
+          }
+        }
+        rafRef.current = requestAnimationFrame(scanFrame);
+      };
+
+      rafRef.current = requestAnimationFrame(scanFrame);
+    } catch {
+      setCameraError("Permiso de cámara denegado o sin cámara disponible.");
+      setCameraActive(false);
+      setScanning(false);
+    }
+  };
+
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return [];
-    return allAvailableCustomers.filter(
-      (c) => c.name.toLowerCase().includes(q) || c.phone.replace(/\s/g, "").includes(q.replace(/\s/g, "")),
-    ).slice(0, 5);
+    return allAvailableCustomers
+      .filter((c) => c.name.toLowerCase().includes(q) || c.phone.replace(/\s/g, "").includes(q.replace(/\s/g, "")))
+      .slice(0, 5);
   }, [query, allAvailableCustomers]);
-
-  const simulateScan = () => {
-    if (scanning) return;
-    setScanning(true);
-    setSelectedId(null);
-    setTimeout(() => {
-      const pick =
-        selectedId === null && !(txns || []).some((t) => t.source === "pos" && !t.id.startsWith("seed"))
-          ? HERO_CUSTOMER_ID
-          : CUSTOMERS[Math.floor(Math.random() * CUSTOMERS.length)]!.id;
-      sfx.beep();
-      setSelectedId(pick);
-      setScanning(false);
-    }, 300);
-  };
 
   const onStamp = () => {
     if (!selected) return;
@@ -369,7 +480,7 @@ function PosPage() {
         </div>
       )}
 
-      <main className="mx-auto grid max-w-6xl gap-6 px-4 pb-16 pt-6 lg:grid-cols-[480px_1fr]">
+      <main className="mx-auto max-w-[440px] space-y-6 px-4 pb-16 pt-6">
         {/* Terminal device */}
         <section className="surface overflow-hidden rounded-[28px] p-2">
           <div className="overflow-hidden rounded-[22px] border border-hairline bg-obsidian">
@@ -404,24 +515,40 @@ function PosPage() {
             <div className="p-4">
               {/* Camera viewport */}
               <div className="surface-sunken relative aspect-[4/3] overflow-hidden rounded-xl hairline-grid">
+                <video
+                  ref={videoRef}
+                  playsInline
+                  muted
+                  autoPlay
+                  className={cn(
+                    "absolute inset-0 h-full w-full object-cover",
+                    cameraActive ? "opacity-100" : "opacity-0 pointer-events-none",
+                  )}
+                />
+                <canvas ref={canvasRef} className="hidden" />
                 {[
                   "left-5 top-5 border-l-2 border-t-2",
                   "right-5 top-5 border-r-2 border-t-2",
                   "bottom-5 left-5 border-b-2 border-l-2",
                   "bottom-5 right-5 border-b-2 border-r-2",
                 ].map((c) => (
-                  <span key={c} className={cn("absolute size-8 rounded-[3px] border-brand", c)} />
+                  <span key={c} className={cn("absolute z-10 size-8 rounded-[3px] border-brand", c)} />
                 ))}
-                <span className="absolute left-1/2 top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 border border-foreground/40" />
-                <span className="absolute inset-x-8 h-0.5 animate-laser rounded-full bg-stamp shadow-[0_0_12px_2px] shadow-stamp/60" />
-                <div className="absolute inset-x-0 bottom-3 flex justify-center">
-                  <span className="label-mono rounded bg-obsidian/80 px-2 py-1">
-                    {scanning ? (
-                      <span className="text-stamp">Leyendo QR…</span>
+                <span className="absolute left-1/2 top-1/2 z-10 size-3 -translate-x-1/2 -translate-y-1/2 border border-foreground/40" />
+                {cameraActive && (
+                  <span className="absolute inset-x-8 z-10 h-0.5 animate-laser rounded-full bg-stamp shadow-[0_0_12px_2px] shadow-stamp/60" />
+                )}
+                <div className="absolute inset-x-0 bottom-3 z-10 flex flex-col items-center gap-1.5 px-3">
+                  {cameraError && (
+                    <span className="rounded bg-destructive/90 px-2 py-0.5 text-[10px] font-mono text-white text-center">
+                      {cameraError}
+                    </span>
+                  )}
+                  <span className="label-mono rounded bg-background/85 px-2.5 py-1 backdrop-blur-sm">
+                    {cameraActive ? (
+                      <span className="text-stamp">Escaneando QR con cámara…</span>
                     ) : (
-                      <>
-                        Cámara trasera · <span className="animate-blink text-destructive">●</span> REC
-                      </>
+                      <>Cámara lista · Presiona Escáner</>
                     )}
                   </span>
                 </div>
@@ -433,12 +560,12 @@ function PosPage() {
                   <input
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Nombre o últimos 4 dígitos del teléfono"
+                    placeholder="Nombre o últimos 4 dígitos"
                     aria-label="Buscar cliente"
                     className="h-11 w-full rounded-lg border border-hairline bg-graphite pl-9 pr-3 text-sm outline-none placeholder:text-muted-foreground focus:border-foreground/30"
                   />
                   {matches.length > 0 && (
-                    <ul className="absolute inset-x-0 top-12 z-10 overflow-hidden rounded-lg border border-hairline bg-graphite">
+                    <ul className="absolute inset-x-0 top-12 z-10 overflow-hidden rounded-lg border border-hairline bg-card shadow-lg">
                       {matches.map((c) => (
                         <li key={c.id}>
                           <button
@@ -447,7 +574,7 @@ function PosPage() {
                               setSelectedId(c.id);
                               setQuery("");
                             }}
-                            className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm hover:bg-graphite-2"
+                            className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm hover:bg-graphite"
                           >
                             <span>{c.name}</span>
                             <span className="num text-xs text-muted-foreground">{c.phone}</span>
@@ -457,8 +584,13 @@ function PosPage() {
                     </ul>
                   )}
                 </div>
-                <Button variant="brand" size="lg" onClick={simulateScan} disabled={scanning}>
-                  <ScanLine /> <span className="hidden sm:inline">Simular lectura</span> (0.3s)
+                <Button
+                  variant={cameraActive ? "hairline" : "brand"}
+                  size="lg"
+                  onClick={() => (cameraActive ? stopCamera() : startCamera())}
+                >
+                  {cameraActive ? <CameraOff className="size-4" /> : <Camera className="size-4" />}
+                  <span>{cameraActive ? "Detener" : "Escáner"}</span>
                 </Button>
               </div>
 

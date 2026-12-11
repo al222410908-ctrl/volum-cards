@@ -56,6 +56,9 @@ function RulesPage() {
   const { rules, updateRules, preset, balanceOf, bizId, resetDemo } = useVolum();
   const hero = customerById(HERO_CUSTOMER_ID)!;
 
+  // Estado de pestañas: Reglas vs Configuración del Negocio
+  const [activeTab, setActiveTab] = useState<"reglas" | "config">("reglas");
+
   // Estado para nuevo cajero
   const [newCashierName, setNewCashierName] = useState("");
   const [newCashierPin, setNewCashierPin] = useState("");
@@ -150,13 +153,45 @@ function RulesPage() {
 
       <div className="grid gap-8 lg:grid-cols-[1fr_400px]">
         <div className="space-y-6">
-          {/* Formulario Principal de Reglas */}
-          <form className="surface grid gap-6 rounded-2xl p-6" onSubmit={(e) => e.preventDefault()}>
-            <div className="flex items-center gap-2 pb-2 border-b border-hairline">
-              <span className="text-xs font-mono font-bold uppercase tracking-wider text-brand">
-                1. Reglas del Programa de Fidelidad
-              </span>
-            </div>
+          {/* Selector de Pestañas Estructuradas */}
+          <div className="grid grid-cols-2 gap-2 rounded-2xl border border-hairline bg-graphite p-1.5">
+            <button
+              type="button"
+              onClick={() => setActiveTab("reglas")}
+              className={cn(
+                "flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold transition-all",
+                activeTab === "reglas"
+                  ? "bg-card text-foreground shadow-sm border border-hairline"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Sparkles className="size-3.5 text-brand" />
+              <span>1. Reglas de Lealtad</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("config")}
+              className={cn(
+                "flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold transition-all",
+                activeTab === "config"
+                  ? "bg-card text-foreground shadow-sm border border-hairline"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Users className="size-3.5 text-brand" />
+              <span>2. Configuración del Negocio</span>
+            </button>
+          </div>
+
+          {activeTab === "reglas" && (
+            <>
+              {/* Formulario Principal de Reglas */}
+              <form className="surface grid gap-6 rounded-2xl p-6" onSubmit={(e) => e.preventDefault()}>
+                <div className="flex items-center gap-2 pb-2 border-b border-hairline">
+                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-brand">
+                    1. Reglas del Programa de Fidelidad
+                  </span>
+                </div>
 
             <Field label="Nombre del negocio">
               <input
@@ -317,15 +352,36 @@ function RulesPage() {
               </div>
             </div>
           </div>
+            </>
+          )}
 
-          {/* PERSONALIZACIÓN VISUAL & REVERSO 3D (MINI-WEB) */}
-          <div className="surface rounded-2xl p-6 space-y-5">
-            <div className="flex items-center gap-2 pb-2 border-b border-hairline">
-              <Gift className="size-4 text-brand" />
-              <span className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
-                3. Tarjeta 3D & Mini-Perfil del Negocio
-              </span>
-            </div>
+          {activeTab === "config" && (
+            <>
+              {/* PERSONALIZACIÓN VISUAL & REVERSO 3D (MINI-WEB) */}
+              <div className="surface rounded-2xl p-6 space-y-5">
+                <div className="flex items-center gap-2 pb-2 border-b border-hairline">
+                  <Gift className="size-4 text-brand" />
+                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
+                    1. Identidad, Tarjeta 3D & Mini-Perfil
+                  </span>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Nombre del negocio">
+                    <input
+                      className={inputCls}
+                      value={rules?.venue || ""}
+                      onChange={(e) => updateRules({ venue: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="Google Place ID" hint="Para Google Maps y reseñas.">
+                    <input
+                      className={inputCls}
+                      value={rules?.placeId || ""}
+                      onChange={(e) => updateRules({ placeId: e.target.value })}
+                    />
+                  </Field>
+                </div>
 
             <div className="grid gap-2">
               <span className="label-mono">Ícono de los sellos</span>
@@ -559,6 +615,8 @@ function RulesPage() {
               </p>
             </div>
           </div>
+            </>
+          )}
         </div>
 
         {/* Vista previa en vivo */}
