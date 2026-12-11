@@ -10,13 +10,13 @@ import { CUSTOMERS, HERO_CUSTOMER_ID, useVolum } from "@/lib/store";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "VolumCards — Lealtad sin descargar apps" },
+      { title: "Stamply — Lealtad sin descargar apps" },
       {
         name: "description",
         content:
           "Tarjeta PWA para iPhone, Google Wallet en Android, POS con cámara y acelerador de reseñas de Google Maps.",
       },
-      { property: "og:title", content: "VolumCards — Lealtad sin descargar apps" },
+      { property: "og:title", content: "Stamply — Lealtad sin descargar apps" },
       {
         property: "og:description",
         content: "El ecosistema de fidelización para cafeterías, barberías, gimnasios, spas, boutiques y veterinarias.",

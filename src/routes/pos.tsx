@@ -47,9 +47,9 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/pos")({
   head: () => ({
     meta: [
-      { title: "Terminal POS — VolumCards" },
+      { title: "Terminal POS — Stamply" },
       { name: "description", content: "Escanea la tarjeta del cliente con la cámara y valida sellos en un segundo." },
-      { property: "og:title", content: "Terminal POS — VolumCards" },
+      { property: "og:title", content: "Terminal POS — Stamply" },
       { property: "og:description", content: "Terminal de cajero para sellar y canjear premios desde cualquier teléfono o tablet." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

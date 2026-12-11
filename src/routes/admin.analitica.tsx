@@ -6,9 +6,9 @@ import { useVolum } from "@/lib/store";
 export const Route = createFileRoute("/admin/analitica")({
   head: () => ({
     meta: [
-      { title: "Analítica — Panel VolumCards" },
+      { title: "Analítica — Panel Stamply" },
       { name: "description", content: "Atribución de tráfico GA4, retorno por semana y reseñas de Google." },
-      { property: "og:title", content: "Analítica — Panel VolumCards" },
+      { property: "og:title", content: "Analítica — Panel Stamply" },
       { property: "og:description", content: "De dónde llegan tus clientes y cuántos regresan." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

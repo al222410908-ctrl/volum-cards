@@ -1,6 +1,6 @@
 {
-  "name": "VolumCards — Mi tarjeta",
-  "short_name": "VolumCards",
+  "name": "Stamply — Mi tarjeta",
+  "short_name": "Stamply",
   "description": "Tu tarjeta de lealtad digital.",
   "start_url": "/card",
   "scope": "/",

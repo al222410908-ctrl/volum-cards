@@ -1,6 +1,6 @@
 {
-  "name": "VolumCards Fidelización",
-  "short_name": "VolumCards",
+  "name": "Stamply Fidelización",
+  "short_name": "Stamply",
   "description": "Tu tarjeta de lealtad digital en tu pantalla de inicio",
   "start_url": "/card",
   "display": "standalone",

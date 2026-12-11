@@ -20,9 +20,9 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [
-      { title: "Panel de administración — VolumCards" },
+      { title: "Panel de administración — Stamply" },
       { name: "description", content: "Métricas, clientes, pases y reglas de tu programa de lealtad." },
-      { property: "og:title", content: "Panel de administración — VolumCards" },
+      { property: "og:title", content: "Panel de administración — Stamply" },
       { property: "og:description", content: "Controla pases activos, sellos, canjes y reseñas de Google." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

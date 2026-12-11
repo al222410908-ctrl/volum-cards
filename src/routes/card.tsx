@@ -47,9 +47,9 @@ export const Route = createFileRoute("/card")({
   }),
   head: () => ({
     meta: [
-      { title: "Mi tarjeta de lealtad — VolumCards" },
+      { title: "Mi tarjeta de lealtad — Stamply" },
       { name: "description", content: "Tu tarjeta digital de sellos con QR rotativo. Guárdala en tu iPhone o en Google Wallet." },
-      { property: "og:title", content: "Mi tarjeta de lealtad — VolumCards" },
+      { property: "og:title", content: "Mi tarjeta de lealtad — Stamply" },
       { property: "og:description", content: "Junta sellos, canjea premios y lleva tu tarjeta siempre contigo." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -208,9 +208,7 @@ function CardPage() {
       <header className="sticky top-0 z-40 border-b border-hairline bg-background/85 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-md items-center justify-between px-4">
           <div className="flex items-center gap-2.5">
-            <span className="grid size-8 place-items-center rounded-lg bg-brand text-brand-foreground font-black text-xs">
-              VC
-            </span>
+            <span className="grid size-8 place-items-center rounded-lg bg-brand text-brand-foreground font-black text-xs">ST</span>
             <div className="flex flex-col leading-tight">
               <span className="font-bold text-xs tracking-tight text-foreground truncate max-w-[200px]">
                 {venue}

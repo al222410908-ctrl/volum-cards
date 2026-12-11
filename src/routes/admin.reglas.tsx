@@ -28,9 +28,9 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/admin/reglas")({
   head: () => ({
     meta: [
-      { title: "Reglas de lealtad — Panel VolumCards" },
+      { title: "Reglas de lealtad — Panel Stamply" },
       { name: "description", content: "Define nombre del negocio, meta de sellos, unidad, cajeros con PIN y premio." },
-      { property: "og:title", content: "Reglas de lealtad — Panel VolumCards" },
+      { property: "og:title", content: "Reglas de lealtad — Panel Stamply" },
       { property: "og:description", content: "Diseña tu programa de sellos y administra tus cajeros." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -397,7 +397,7 @@ function RulesPage() {
             <div className="flex items-center justify-between p-3.5 rounded-xl border border-hairline bg-graphite/40">
               <div className="space-y-0.5">
                 <span className="text-xs font-semibold text-foreground">
-                  Mostrar sello "VolumCards · AV Tech"
+                  Mostrar sello "Stamply · AV Tech"
                 </span>
                 <p className="text-[11px] text-muted-foreground">
                   Marca de agua discreta al pie de la tarjeta (Plan Básico / Viral).

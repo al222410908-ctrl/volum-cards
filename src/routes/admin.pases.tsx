@@ -23,9 +23,9 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/admin/pases")({
   head: () => ({
     meta: [
-      { title: "Clientes y pases — Panel VolumCards" },
+      { title: "Clientes y pases — Panel Stamply" },
       { name: "description", content: "Libro mayor de clientes: balance de sellos, premios y última visita." },
-      { property: "og:title", content: "Clientes y pases — Panel VolumCards" },
+      { property: "og:title", content: "Clientes y pases — Panel Stamply" },
       { property: "og:description", content: "Consulta y ajusta los sellos de cada cliente." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

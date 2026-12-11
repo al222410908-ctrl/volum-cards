@@ -37,7 +37,7 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [
-      { title: "Iniciar Sesión o Registrar Negocio — VolumCards" },
+      { title: "Iniciar Sesión o Registrar Negocio — Stamply" },
       {
         name: "description",
         content: "Accede al panel de control de tu negocio o regístralo con nuestro test de configuración en 60 segundos.",
@@ -785,7 +785,7 @@ function LoginPage() {
                     <span className="text-xs font-semibold text-foreground">Acelerador de Reseñas de Google Maps</span>
                   </div>
                   <p className="text-[11px] text-muted-foreground leading-relaxed">
-                    Al canjear este premio, VolumCards abrirá la ventana para que tu cliente te deje 5 estrellas en su momento de mayor felicidad.
+                    Al canjear este premio, Stamply abrirá la ventana para que tu cliente te deje 5 estrellas en su momento de mayor felicidad.
                   </p>
                   <input
                     type="text"
@@ -901,7 +901,7 @@ function LoginPage() {
 
       {/* Footer */}
       <footer className="max-w-5xl mx-auto w-full py-4 text-center border-t border-hairline text-xs font-mono text-muted-foreground">
-        VolumCards · Plataforma de Lealtad y Retención de Clientes para Comercios Físicos
+        Stamply · Plataforma de Lealtad y Retención de Clientes para Comercios Físicos
       </footer>
     </div>
   );
