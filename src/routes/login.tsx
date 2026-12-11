@@ -31,6 +31,7 @@ import { StampGrid } from "@/components/volum/StampGrid";
 import { Wordmark } from "@/components/volum/Logo";
 import { STAMP_GOAL_OPTIONS, type StampGoal } from "@/lib/businesses";
 import { useVolum } from "@/lib/store";
+import { ThemeToggle } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/login")({
@@ -54,7 +55,7 @@ const DEMO_ACCOUNTS = [
     email: "juan@cafetueste.com",
     bizId: "coffee",
     icon: Coffee,
-    color: "from-amber-500/20 to-orange-500/10 border-amber-500/30 text-amber-400",
+    color: "from-amber-500/15 to-orange-500/5 border-amber-500/30 text-amber-700 dark:text-amber-400",
   },
   {
     name: "Clarita Gómez",
@@ -63,7 +64,7 @@ const DEMO_ACCOUNTS = [
     email: "clara@huellavet.com",
     bizId: "vet",
     icon: PawPrint,
-    color: "from-emerald-500/20 to-teal-500/10 border-emerald-500/30 text-emerald-400",
+    color: "from-emerald-500/15 to-teal-500/5 border-emerald-500/30 text-emerald-700 dark:text-emerald-400",
   },
   {
     name: "Carlos Mendoza",
@@ -72,7 +73,7 @@ const DEMO_ACCOUNTS = [
     email: "carlos@navajaco.com",
     bizId: "barber",
     icon: Scissors,
-    color: "from-blue-500/20 to-indigo-500/10 border-blue-500/30 text-blue-400",
+    color: "from-blue-500/15 to-indigo-500/5 border-blue-500/30 text-blue-700 dark:text-blue-400",
   },
   {
     name: "Rodrigo Alba",
@@ -81,7 +82,7 @@ const DEMO_ACCOUNTS = [
     email: "rodrigo@forjastudio.com",
     bizId: "gym",
     icon: Dumbbell,
-    color: "from-red-500/20 to-rose-500/10 border-red-500/30 text-red-400",
+    color: "from-red-500/15 to-rose-500/5 border-red-500/30 text-red-700 dark:text-red-400",
   },
   {
     name: "Elena Ramos",
@@ -90,7 +91,7 @@ const DEMO_ACCOUNTS = [
     email: "elena@brumaspa.com",
     bizId: "spa",
     icon: Flower2,
-    color: "from-pink-500/20 to-purple-500/10 border-pink-500/30 text-pink-400",
+    color: "from-pink-500/15 to-purple-500/5 border-pink-500/30 text-pink-700 dark:text-pink-400",
   },
   {
     name: "Valentina Solís",
@@ -99,7 +100,7 @@ const DEMO_ACCOUNTS = [
     email: "valentina@atelierlumen.com",
     bizId: "boutique",
     icon: ShoppingBag,
-    color: "from-violet-500/20 to-cyan-500/10 border-violet-500/30 text-violet-400",
+    color: "from-violet-500/15 to-cyan-500/5 border-violet-500/30 text-violet-700 dark:text-violet-400",
   },
 ];
 
@@ -328,15 +329,16 @@ function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#08090D] text-foreground flex flex-col justify-between p-4 md:p-8 selection:bg-brand/30 selection:text-brand-foreground">
+    <div className="min-h-screen bg-background text-foreground flex flex-col justify-between p-4 md:p-8 selection:bg-brand/30 selection:text-brand-foreground">
       {/* Top Bar */}
-      <header className="flex items-center justify-between max-w-5xl mx-auto w-full py-4 border-b border-white/[0.08]">
+      <header className="flex items-center justify-between max-w-5xl mx-auto w-full py-4 border-b border-hairline">
         <Link to="/" className="flex items-center gap-2">
           <Wordmark />
         </Link>
         <div className="flex items-center gap-3 text-xs font-mono text-muted-foreground">
           <span className="inline-flex size-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span>Acceso Comercios · Sistema Activo</span>
+          <span className="hidden sm:inline">Acceso Comercios · Sistema Activo</span>
+          <ThemeToggle />
         </div>
       </header>
 
@@ -348,11 +350,11 @@ function LoginPage() {
         {view === "login" && (
           <div className="space-y-8 animate-in fade-in duration-300">
             <div className="text-center space-y-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-xs font-mono text-muted-foreground">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-graphite border border-hairline text-xs font-mono text-muted-foreground">
                 <ShieldCheck className="size-3.5 text-brand" />
                 <span>Panel de Propietario</span>
               </div>
-              <h1 className="text-2xl md:text-4xl font-semibold tracking-tight text-white">
+              <h1 className="text-2xl md:text-4xl font-semibold tracking-tight text-foreground">
                 Inicia sesión en tu Negocio
               </h1>
               <p className="text-sm md:text-base text-muted-foreground max-w-lg mx-auto">
@@ -361,7 +363,7 @@ function LoginPage() {
             </div>
 
             {/* Selector de perfiles de prueba con 1 clic */}
-            <section className="rounded-2xl bg-white/[0.02] border border-white/[0.08] p-4 md:p-6 backdrop-blur-xl">
+            <section className="rounded-2xl bg-card border border-hairline shadow-sm p-4 md:p-6 backdrop-blur-xl">
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
                   <Sparkles className="size-4 text-brand" />
@@ -389,13 +391,13 @@ function LoginPage() {
                     >
                       <div className="flex items-center justify-between w-full mb-2">
                         <Icon className="size-4 shrink-0 opacity-80 group-hover:opacity-100" />
-                        <span className="text-[9px] font-mono uppercase opacity-60 px-1 py-0.5 rounded bg-black/40">
+                        <span className="text-[9px] font-mono uppercase opacity-60 px-1 py-0.5 rounded bg-background/70">
                           Demo
                         </span>
                       </div>
-                      <span className="font-semibold text-xs text-white leading-tight line-clamp-1">{acc.name}</span>
-                      <span className="text-[11px] text-white/70 line-clamp-1">{acc.venue}</span>
-                      <span className="text-[10px] font-mono text-white/40 mt-1">{acc.category}</span>
+                      <span className="font-semibold text-xs text-foreground leading-tight line-clamp-1">{acc.name}</span>
+                      <span className="text-[11px] text-foreground/80 line-clamp-1">{acc.venue}</span>
+                      <span className="text-[10px] font-mono text-muted-foreground mt-1">{acc.category}</span>
                     </button>
                   );
                 })}
@@ -403,7 +405,7 @@ function LoginPage() {
             </section>
 
             {/* Login Card */}
-            <div className="max-w-md mx-auto rounded-2xl bg-white/[0.03] border border-white/[0.08] p-6 md:p-8 backdrop-blur-2xl shadow-2xl">
+            <div className="max-w-md mx-auto rounded-2xl bg-card border border-hairline p-6 md:p-8 backdrop-blur-2xl shadow-2xl">
               {errorMsg && (
                 <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-mono">
                   {errorMsg}
@@ -422,7 +424,7 @@ function LoginPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="ej. juan@cafetueste.com"
-                    className="w-full h-11 px-3.5 rounded-xl bg-black/50 border border-white/[0.1] text-white text-sm placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand transition-all"
+                    className="w-full h-11 px-3.5 rounded-xl bg-obsidian border border-hairline text-foreground text-sm placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand transition-all"
                   />
                 </div>
 
@@ -439,7 +441,7 @@ function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full h-11 px-3.5 rounded-xl bg-black/50 border border-white/[0.1] text-white text-sm placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand transition-all"
+                    className="w-full h-11 px-3.5 rounded-xl bg-obsidian border border-hairline text-foreground text-sm placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand transition-all"
                   />
                 </div>
 
@@ -452,7 +454,7 @@ function LoginPage() {
                   <ArrowRight className="size-4" />
                 </Button>
 
-                <div className="pt-4 border-t border-white/[0.06] text-center space-y-2">
+                <div className="pt-4 border-t border-hairline text-center space-y-2">
                   <p className="text-xs text-muted-foreground">¿Eres un negocio nuevo y aún no tienes cuenta?</p>
                   <button
                     type="button"
@@ -460,7 +462,7 @@ function LoginPage() {
                       setView("reg_account");
                       setErrorMsg(null);
                     }}
-                    className="w-full py-2.5 px-4 rounded-xl border border-white/[0.15] bg-white/[0.05] hover:bg-white/[0.08] text-xs font-semibold text-white transition-all flex items-center justify-center gap-2"
+                    className="w-full py-2.5 px-4 rounded-xl border border-hairline bg-graphite hover:bg-graphite-2 text-xs font-semibold text-foreground transition-all flex items-center justify-center gap-2"
                   >
                     <Sparkles className="size-3.5 text-brand" />
                     <span>Registrar mi negocio y hacer el Test de Configuración</span>
@@ -482,7 +484,7 @@ function LoginPage() {
                 setView("login");
                 setErrorMsg(null);
               }}
-              className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground hover:text-white transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors"
             >
               <ArrowLeft className="size-3.5" />
               <span>Volver al inicio de sesión</span>
@@ -490,13 +492,13 @@ function LoginPage() {
 
             <div className="space-y-1">
               <span className="label-mono text-brand">Paso 1 de 2 · Tu cuenta de acceso</span>
-              <h2 className="text-2xl font-semibold tracking-tight text-white">Crea tu cuenta de propietario</h2>
+              <h2 className="text-2xl font-semibold tracking-tight text-foreground">Crea tu cuenta de propietario</h2>
               <p className="text-xs text-muted-foreground">
                 Con estos datos accederás a tu panel. En el siguiente paso configuraremos tu negocio mediante un mini test interactivo.
               </p>
             </div>
 
-            <div className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-6 backdrop-blur-2xl shadow-xl">
+            <div className="rounded-2xl bg-card border border-hairline p-6 backdrop-blur-2xl shadow-xl">
               {errorMsg && (
                 <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-mono">
                   {errorMsg}
@@ -515,7 +517,7 @@ function LoginPage() {
                     value={regName}
                     onChange={(e) => setRegName(e.target.value)}
                     placeholder="ej. Juanito Pérez"
-                    className="w-full h-11 px-3.5 rounded-xl bg-black/50 border border-white/[0.1] text-white text-sm placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand transition-all"
+                    className="w-full h-11 px-3.5 rounded-xl bg-obsidian border border-hairline text-foreground text-sm placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand transition-all"
                   />
                 </div>
 
@@ -530,7 +532,7 @@ function LoginPage() {
                     value={regEmail}
                     onChange={(e) => setRegEmail(e.target.value)}
                     placeholder="ej. juan@cafetueste.com"
-                    className="w-full h-11 px-3.5 rounded-xl bg-black/50 border border-white/[0.1] text-white text-sm placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand transition-all"
+                    className="w-full h-11 px-3.5 rounded-xl bg-obsidian border border-hairline text-foreground text-sm placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand transition-all"
                   />
                 </div>
 
@@ -545,7 +547,7 @@ function LoginPage() {
                     value={regPassword}
                     onChange={(e) => setRegPassword(e.target.value)}
                     placeholder="Mínimo 6 caracteres"
-                    className="w-full h-11 px-3.5 rounded-xl bg-black/50 border border-white/[0.1] text-white text-sm placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand transition-all"
+                    className="w-full h-11 px-3.5 rounded-xl bg-obsidian border border-hairline text-foreground text-sm placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand transition-all"
                   />
                 </div>
 
@@ -574,7 +576,7 @@ function LoginPage() {
                   if (quizStep > 0) setQuizStep((s) => s - 1);
                   else setView("reg_account");
                 }}
-                className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground hover:text-white transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors"
               >
                 <ArrowLeft className="size-3.5" />
                 <span>{quizStep > 0 ? "Pregunta anterior" : "Regresar a mis datos"}</span>
@@ -593,7 +595,7 @@ function LoginPage() {
                           ? "w-6 bg-brand"
                           : stepIdx < quizStep
                             ? "w-2.5 bg-emerald-500"
-                            : "w-2.5 bg-white/[0.1]"
+                            : "w-2.5 bg-graphite-2"
                       )}
                     />
                   ))}
@@ -603,13 +605,13 @@ function LoginPage() {
 
             {/* PREGUNTA 1: Nombre del negocio y Ciudad */}
             {quizStep === 0 && (
-              <div className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-6 md:p-8 backdrop-blur-2xl space-y-6">
+              <div className="rounded-2xl bg-card border border-hairline p-6 md:p-8 backdrop-blur-2xl space-y-6">
                 <div className="space-y-1.5">
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-brand/10 border border-brand/20 text-brand text-[11px] font-mono">
                     <Store className="size-3.5" />
                     <span>Pregunta 1 · Identidad del Comercio</span>
                   </div>
-                  <h3 className="text-xl md:text-2xl font-semibold text-white">
+                  <h3 className="text-xl md:text-2xl font-semibold text-foreground">
                     ¿Cómo se llama tu establecimiento y dónde está ubicado?
                   </h3>
                   <p className="text-xs text-muted-foreground">
@@ -627,7 +629,7 @@ function LoginPage() {
                       value={venue}
                       onChange={(e) => setVenue(e.target.value)}
                       placeholder="ej. Tueste Norte, Barbería Don Carlos, Huella Pet Spa..."
-                      className="w-full h-12 px-4 rounded-xl bg-black/50 border border-white/[0.1] text-white text-base focus:outline-none focus:border-brand transition-all"
+                      className="w-full h-12 px-4 rounded-xl bg-obsidian border border-hairline text-foreground text-base focus:outline-none focus:border-brand transition-all"
                     />
                   </div>
 
@@ -641,7 +643,7 @@ function LoginPage() {
                       value={city}
                       onChange={(e) => setCity(e.target.value)}
                       placeholder="ej. Monterrey, N.L. · CDMX · Guadalajara"
-                      className="w-full h-11 px-3.5 rounded-xl bg-black/50 border border-white/[0.1] text-white text-sm focus:outline-none focus:border-brand transition-all"
+                      className="w-full h-11 px-3.5 rounded-xl bg-obsidian border border-hairline text-foreground text-sm focus:outline-none focus:border-brand transition-all"
                     />
                   </div>
                 </div>
@@ -660,13 +662,13 @@ function LoginPage() {
 
             {/* PREGUNTA 2: Giro / Industria */}
             {quizStep === 1 && (
-              <div className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-6 md:p-8 backdrop-blur-2xl space-y-6">
+              <div className="rounded-2xl bg-card border border-hairline p-6 md:p-8 backdrop-blur-2xl space-y-6">
                 <div className="space-y-1.5">
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-brand/10 border border-brand/20 text-brand text-[11px] font-mono">
                     <Sparkles className="size-3.5" />
                     <span>Pregunta 2 · Giro y Estilo</span>
                   </div>
-                  <h3 className="text-xl md:text-2xl font-semibold text-white">
+                  <h3 className="text-xl md:text-2xl font-semibold text-foreground">
                     ¿Cuál es el giro o tipo de tu negocio?
                   </h3>
                   <p className="text-xs text-muted-foreground">
@@ -686,8 +688,8 @@ function LoginPage() {
                         className={cn(
                           "flex items-start gap-3 p-3.5 rounded-xl border text-left transition-all group",
                           isSelected
-                            ? "bg-brand/10 border-brand text-white shadow-md ring-1 ring-brand"
-                            : "bg-white/[0.02] border-white/[0.06] text-muted-foreground hover:bg-white/[0.05] hover:text-white"
+                            ? "bg-brand/10 border-brand text-foreground shadow-md ring-1 ring-brand"
+                            : "bg-white/[0.02] border-hairline text-muted-foreground hover:bg-graphite hover:text-foreground"
                         )}
                       >
                         <div
@@ -695,13 +697,13 @@ function LoginPage() {
                             "grid size-9 shrink-0 place-items-center rounded-lg border",
                             isSelected
                               ? "bg-brand text-brand-foreground border-brand"
-                              : "bg-white/[0.04] border-white/[0.08] text-muted-foreground group-hover:text-white"
+                              : "bg-white/[0.04] border-hairline text-muted-foreground group-hover:text-foreground"
                           )}
                         >
                           <CatIcon className="size-4" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="text-sm font-semibold text-white">{cat.label}</div>
+                          <div className="text-sm font-semibold text-foreground">{cat.label}</div>
                           <div className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5">{cat.desc}</div>
                         </div>
                       </button>
@@ -722,13 +724,13 @@ function LoginPage() {
 
             {/* PREGUNTA 3: Unidad de fidelización */}
             {quizStep === 2 && (
-              <div className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-6 md:p-8 backdrop-blur-2xl space-y-6">
+              <div className="rounded-2xl bg-card border border-hairline p-6 md:p-8 backdrop-blur-2xl space-y-6">
                 <div className="space-y-1.5">
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-brand/10 border border-brand/20 text-brand text-[11px] font-mono">
                     <CreditCard className="size-3.5" />
                     <span>Pregunta 3 · Acción para Sellar</span>
                   </div>
-                  <h3 className="text-xl md:text-2xl font-semibold text-white">
+                  <h3 className="text-xl md:text-2xl font-semibold text-foreground">
                     ¿Qué cuenta como 1 sello en tu tarjeta?
                   </h3>
                   <p className="text-xs text-muted-foreground">
@@ -751,8 +753,8 @@ function LoginPage() {
                         className={cn(
                           "px-3 py-1.5 rounded-lg border text-xs font-medium transition-all",
                           unit === sug
-                            ? "bg-white/[0.12] border-white/40 text-white font-semibold"
-                            : "bg-white/[0.03] border-white/[0.08] text-muted-foreground hover:text-white"
+                            ? "bg-brand/15 border-brand text-foreground font-semibold"
+                            : "bg-white/[0.03] border-hairline text-muted-foreground hover:text-foreground"
                         )}
                       >
                         {sug}
@@ -769,7 +771,7 @@ function LoginPage() {
                       value={unit}
                       onChange={(e) => setUnit(e.target.value)}
                       placeholder="ej. Consumo"
-                      className="w-full h-11 px-3.5 rounded-xl bg-black/50 border border-white/[0.1] text-white text-sm focus:outline-none focus:border-brand"
+                      className="w-full h-11 px-3.5 rounded-xl bg-obsidian border border-hairline text-foreground text-sm focus:outline-none focus:border-brand"
                     />
                   </div>
                   <div className="space-y-1.5">
@@ -779,7 +781,7 @@ function LoginPage() {
                       value={unitPlural}
                       onChange={(e) => setUnitPlural(e.target.value)}
                       placeholder="ej. Consumos"
-                      className="w-full h-11 px-3.5 rounded-xl bg-black/50 border border-white/[0.1] text-white text-sm focus:outline-none focus:border-brand"
+                      className="w-full h-11 px-3.5 rounded-xl bg-obsidian border border-hairline text-foreground text-sm focus:outline-none focus:border-brand"
                     />
                   </div>
                 </div>
@@ -798,13 +800,13 @@ function LoginPage() {
 
             {/* PREGUNTA 4: Meta de sellos */}
             {quizStep === 3 && (
-              <div className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-6 md:p-8 backdrop-blur-2xl space-y-6">
+              <div className="rounded-2xl bg-card border border-hairline p-6 md:p-8 backdrop-blur-2xl space-y-6">
                 <div className="space-y-1.5">
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-brand/10 border border-brand/20 text-brand text-[11px] font-mono">
                     <Sparkles className="size-3.5" />
                     <span>Pregunta 4 · Gamificación y Margen</span>
                   </div>
-                  <h3 className="text-xl md:text-2xl font-semibold text-white">
+                  <h3 className="text-xl md:text-2xl font-semibold text-foreground">
                     ¿Cuántos sellos debe juntar para ganar su premio?
                   </h3>
                   <p className="text-xs text-muted-foreground">
@@ -826,11 +828,11 @@ function LoginPage() {
                       className={cn(
                         "p-4 rounded-xl border text-left transition-all",
                         goal === opt.count
-                          ? "bg-brand/10 border-brand text-white ring-1 ring-brand"
-                          : "bg-white/[0.02] border-white/[0.08] text-muted-foreground hover:bg-white/[0.05]"
+                          ? "bg-brand/10 border-brand text-foreground ring-1 ring-brand"
+                          : "bg-white/[0.02] border-hairline text-muted-foreground hover:bg-graphite"
                       )}
                     >
-                      <div className="text-2xl font-bold font-mono text-white">{opt.title}</div>
+                      <div className="text-2xl font-bold font-mono text-foreground">{opt.title}</div>
                       <div className="text-xs font-semibold text-brand mt-1">{opt.sub}</div>
                       <div className="text-[11px] text-muted-foreground mt-1 leading-snug">{opt.desc}</div>
                     </button>
@@ -850,13 +852,13 @@ function LoginPage() {
 
             {/* PREGUNTA 5: Recompensa & Google Maps */}
             {quizStep === 4 && (
-              <div className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-6 md:p-8 backdrop-blur-2xl space-y-6">
+              <div className="rounded-2xl bg-card border border-hairline p-6 md:p-8 backdrop-blur-2xl space-y-6">
                 <div className="space-y-1.5">
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-brand/10 border border-brand/20 text-brand text-[11px] font-mono">
                     <Gift className="size-3.5" />
                     <span>Pregunta 5 · El Premio & Reseñas de Google</span>
                   </div>
-                  <h3 className="text-xl md:text-2xl font-semibold text-white">
+                  <h3 className="text-xl md:text-2xl font-semibold text-foreground">
                     ¿Cuál será la recompensa al completar su tarjeta?
                   </h3>
                   <p className="text-xs text-muted-foreground">
@@ -876,8 +878,8 @@ function LoginPage() {
                         className={cn(
                           "px-3 py-1.5 rounded-lg border text-xs font-medium transition-all text-left",
                           reward === sug
-                            ? "bg-brand/20 border-brand text-white font-semibold"
-                            : "bg-white/[0.03] border-white/[0.08] text-muted-foreground hover:text-white"
+                            ? "bg-brand/20 border-brand text-foreground font-semibold"
+                            : "bg-white/[0.03] border-hairline text-muted-foreground hover:text-foreground"
                         )}
                       >
                         {sug}
@@ -894,15 +896,15 @@ function LoginPage() {
                     value={reward}
                     onChange={(e) => setReward(e.target.value)}
                     placeholder="ej. 1 Café americano o postre gratis"
-                    className="w-full h-11 px-3.5 rounded-xl bg-black/50 border border-white/[0.1] text-white text-sm focus:outline-none focus:border-brand"
+                    className="w-full h-11 px-3.5 rounded-xl bg-obsidian border border-hairline text-foreground text-sm focus:outline-none focus:border-brand"
                   />
                 </div>
 
                 {/* Google Maps Booster */}
-                <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/[0.06] space-y-2">
+                <div className="p-3.5 rounded-xl bg-graphite/60 border border-hairline space-y-2">
                   <div className="flex items-center gap-2">
                     <Star className="size-4 text-amber-400 fill-amber-400" />
-                    <span className="text-xs font-semibold text-white">Acelerador de Reseñas de Google Maps</span>
+                    <span className="text-xs font-semibold text-foreground">Acelerador de Reseñas de Google Maps</span>
                   </div>
                   <p className="text-[11px] text-muted-foreground leading-relaxed">
                     Al canjear este premio, VolumCards abrirá la ventana para que tu cliente te deje 5 estrellas en su momento de mayor felicidad.
@@ -912,7 +914,7 @@ function LoginPage() {
                     value={placeId}
                     onChange={(e) => setPlaceId(e.target.value)}
                     placeholder="Google Maps Place ID (opcional, ej. ChIJ...)"
-                    className="w-full h-9 px-3 rounded-lg bg-black/50 border border-white/[0.08] text-white text-xs placeholder:text-muted-foreground/30 focus:outline-none"
+                    className="w-full h-9 px-3 rounded-lg bg-obsidian border border-hairline text-foreground text-xs placeholder:text-muted-foreground/30 focus:outline-none"
                   />
                 </div>
 
@@ -940,7 +942,7 @@ function LoginPage() {
                 <Check className="size-3.5" />
                 <span>¡Test completado con éxito!</span>
               </div>
-              <h2 className="text-2xl md:text-3xl font-semibold text-white">
+              <h2 className="text-2xl md:text-3xl font-semibold text-foreground">
                 Tu programa de lealtad está listo
               </h2>
               <p className="text-xs text-muted-foreground">
@@ -949,7 +951,7 @@ function LoginPage() {
             </div>
 
             {/* Live Interactive Card Preview */}
-            <div className="pass max-w-sm mx-auto rounded-3xl p-6 border border-white/[0.12] bg-gradient-to-b from-[#14161F] to-[#0A0B10] shadow-2xl relative overflow-hidden">
+            <div className="pass max-w-sm mx-auto rounded-3xl p-6 border border-hairline bg-card shadow-2xl relative overflow-hidden">
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2.5">
                   <span className="grid size-9 place-items-center rounded-xl bg-brand text-brand-foreground shadow-sm">
@@ -957,16 +959,16 @@ function LoginPage() {
                   </span>
                   <div>
                     <div className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">{selectedCat.label}</div>
-                    <div className="text-base font-bold text-white line-clamp-1">{venue}</div>
+                    <div className="text-base font-bold text-foreground line-clamp-1">{venue}</div>
                   </div>
                 </div>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/[0.06] text-muted-foreground border border-white/[0.08]">
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-graphite text-muted-foreground border border-hairline">
                   PWA Pass
                 </span>
               </div>
 
               {/* Grid de sellos troquelados */}
-              <div className="my-5 p-3 rounded-2xl bg-black/40 border border-white/[0.06]">
+              <div className="my-5 p-3 rounded-2xl bg-background/70 border border-hairline">
                 <div className="flex items-center justify-between mb-2 px-1">
                   <span className="text-[10px] font-mono text-muted-foreground">Progreso de ejemplo</span>
                   <span className="text-xs font-mono font-bold text-brand">3 / {goal} sellos</span>
@@ -975,10 +977,10 @@ function LoginPage() {
               </div>
 
               {/* Reward Callout */}
-              <div className="pt-3 border-t border-white/[0.08] flex items-center justify-between text-xs">
+              <div className="pt-3 border-t border-hairline flex items-center justify-between text-xs">
                 <div>
                   <span className="text-[10px] font-mono text-muted-foreground uppercase">Premio al completar:</span>
-                  <div className="font-semibold text-white line-clamp-1">{reward}</div>
+                  <div className="font-semibold text-foreground line-clamp-1">{reward}</div>
                 </div>
                 <span className="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-1 rounded-md border border-emerald-500/20">
                   {goal} {unitPlural}
@@ -1010,7 +1012,7 @@ function LoginPage() {
                   setView("test_quiz");
                   setQuizStep(0);
                 }}
-                className="w-full py-2 text-xs font-mono text-muted-foreground hover:text-white transition-colors text-center"
+                className="w-full py-2 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors text-center"
               >
                 ← Modificar respuestas del test
               </button>
@@ -1020,7 +1022,7 @@ function LoginPage() {
       </main>
 
       {/* Footer */}
-      <footer className="max-w-5xl mx-auto w-full py-4 text-center border-t border-white/[0.08] text-xs font-mono text-muted-foreground">
+      <footer className="max-w-5xl mx-auto w-full py-4 text-center border-t border-hairline text-xs font-mono text-muted-foreground">
         VolumCards · Plataforma de Lealtad y Retención de Clientes para Comercios Físicos
       </footer>
     </div>

@@ -16,14 +16,14 @@ const ThemeContext = createContext<ThemeContextType | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(() => {
-    if (typeof window === "undefined") return "dark";
+    if (typeof window === "undefined") return "light";
     try {
       const saved = localStorage.getItem(THEME_STORAGE_KEY) as Theme;
       if (saved === "light" || saved === "dark") return saved;
     } catch {
       // ignore
     }
-    return "dark";
+    return "light";
   });
 
   const applyTheme = (t: Theme) => {
@@ -67,7 +67,7 @@ export function useTheme() {
   const ctx = useContext(ThemeContext);
   if (!ctx) {
     return {
-      theme: "dark" as Theme,
+      theme: "light" as Theme,
       setTheme: () => {},
       toggleTheme: () => {},
     };

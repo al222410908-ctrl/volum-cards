@@ -250,7 +250,7 @@ html[data-biz="vet"] {
   }
 
   html {
-    color-scheme: dark;
+    color-scheme: light;
     background-color: var(--color-background);
   }
 
@@ -276,7 +276,7 @@ html[data-biz="vet"] {
 }
 
 @utility surface-sunken {
-  background-color: color-mix(in oklab, var(--obsidian) 80%, black);
+  background-color: var(--graphite);
   border: 1px solid var(--hairline);
   box-shadow: var(--shadow-deboss);
 }
@@ -287,24 +287,24 @@ html[data-biz="vet"] {
 
 @utility hairline-grid {
   background-image:
-    linear-gradient(to right, oklch(1 0 0 / 3.5%) 1px, transparent 1px),
-    linear-gradient(to bottom, oklch(1 0 0 / 3.5%) 1px, transparent 1px);
+    linear-gradient(to right, var(--hairline) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--hairline) 1px, transparent 1px);
   background-size: 32px 32px;
 }
 
 /* Physical pass: graphite card with a thin brand-tinted top band and brushed texture */
 @utility pass {
-  background-color: var(--graphite);
+  background-color: var(--card);
   background-image:
     linear-gradient(
       180deg,
-      color-mix(in oklab, var(--brand) 16%, transparent) 0%,
+      color-mix(in oklab, var(--brand) 14%, transparent) 0%,
       transparent 38%
     ),
     repeating-linear-gradient(
       90deg,
-      oklch(1 0 0 / 1.6%) 0px,
-      oklch(1 0 0 / 1.6%) 1px,
+      color-mix(in oklab, var(--foreground) 2%, transparent) 0px,
+      color-mix(in oklab, var(--foreground) 2%, transparent) 1px,
       transparent 1px,
       transparent 3px
     );
@@ -314,9 +314,9 @@ html[data-biz="vet"] {
 
 /* Die-cut empty stamp slot */
 @utility die-cut {
-  background-color: color-mix(in oklab, var(--obsidian) 70%, black);
+  background-color: var(--graphite);
   box-shadow: var(--shadow-deboss);
-  border: 1px dashed oklch(1 0 0 / 10%);
+  border: 1px dashed var(--hairline);
 }
 
 /* ---------- Type ---------- */

@@ -325,30 +325,30 @@ function NuevoNegocioPage() {
               Vista Previa de tu Tarjeta
             </span>
 
-            <div className="rounded-2xl border border-hairline bg-[#10121A] p-5 shadow-xl space-y-4 text-center">
+            <div className="rounded-2xl border border-hairline bg-card p-5 shadow-xl space-y-4 text-center">
               <div className="w-10 h-10 mx-auto rounded-xl bg-brand/10 border border-brand/20 flex items-center justify-center text-brand shadow">
                 <selectedCat.icon className="size-5" />
               </div>
 
               <div>
-                <h3 className="font-extrabold text-base text-white tracking-tight">
+                <h3 className="font-extrabold text-base text-foreground tracking-tight">
                   {venue || "Nombre de tu Negocio"}
                 </h3>
-                <span className="text-[10px] font-mono text-slate-400">
+                <span className="text-[10px] font-mono text-muted-foreground">
                   {selectedCat.label} • {city}
                 </span>
               </div>
 
-              <div className="p-3 bg-black/40 rounded-xl border border-white/[0.06] text-xs space-y-1">
+              <div className="p-3 bg-graphite rounded-xl border border-hairline text-xs space-y-1">
                 <span className="text-[10px] text-muted-foreground uppercase font-mono block">Premio al completar {goal} {unitPlural}:</span>
-                <span className="font-bold text-amber-400 block">{reward || "Premio de cortesía"}</span>
+                <span className="font-bold text-amber-600 dark:text-amber-400 block">{reward || "Premio de cortesía"}</span>
               </div>
 
               <div className="grid grid-cols-4 gap-1.5 pt-1">
                 {Array.from({ length: goal }).map((_, i) => (
                   <div
                     key={i}
-                    className="aspect-square rounded-lg border border-dashed border-white/[0.1] bg-black/20 flex items-center justify-center text-[10px] font-mono text-slate-600"
+                    className="aspect-square rounded-lg border border-dashed border-hairline bg-obsidian flex items-center justify-center text-[10px] font-mono text-muted-foreground"
                   >
                     {i + 1}
                   </div>

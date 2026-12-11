@@ -508,7 +508,7 @@ function PosPage() {
 
                     <div className="grid gap-2 pt-2">
                       {isDoubleStampDay(rules?.doubleStampDays, now) && !complete && (
-                        <div className="flex items-center justify-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-500/10 py-1 text-[11px] font-mono font-semibold text-amber-300">
+                        <div className="flex items-center justify-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 py-1 text-[11px] font-mono font-semibold text-amber-700 dark:text-amber-300">
                           <Zap className="size-3.5" /> HOY ES DÍA DE DOBLE SELLO (2x)
                         </div>
                       )}
