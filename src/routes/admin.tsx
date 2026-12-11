@@ -33,16 +33,18 @@ export const Route = createFileRoute("/admin")({
 
 type NavItem = {
   to: any;
+  search?: Record<string, unknown>;
   label: string;
   icon: LucideIcon;
 };
 
 const NAV: NavItem[] = [
   { to: "/admin", label: "Inicio", icon: Home },
-  { to: "/pos", label: "Terminal POS", icon: ScanLine },
   { to: "/admin/pases", label: "Pases", icon: CreditCard },
+  { to: "/pos", label: "Terminal POS", icon: ScanLine },
+  { to: "/admin/reglas", search: { tab: "reglas" }, label: "Reglas de Lealtad", icon: SlidersHorizontal },
+  { to: "/admin/reglas", search: { tab: "config" }, label: "Configuración", icon: Store },
   { to: "/admin/analitica", label: "Analítica", icon: BarChart3 },
-  { to: "/admin/reglas", label: "Reglas", icon: SlidersHorizontal },
   { to: "/admin/kit", label: "Kit Mostrador", icon: Printer },
 ];
 
@@ -115,9 +117,10 @@ function AdminLayout() {
         <nav className="mt-5 grid gap-0.5 px-3">
           {NAV.map((n) => (
             <Link
-              key={n.to}
+              key={`${n.to}-${n.label}`}
               to={n.to}
-              activeOptions={{ exact: true }}
+              search={n.search}
+              activeOptions={{ exact: true, includeSearch: Boolean(n.search) }}
               className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
               activeProps={{ className: "!bg-sidebar-accent !text-foreground rim" }}
             >
@@ -127,13 +130,7 @@ function AdminLayout() {
           ))}
         </nav>
 
-        <div className="mt-auto p-3 space-y-2">
-          <Link
-            to="/pos"
-            className="press flex items-center justify-between rounded-lg bg-brand px-3 py-2.5 text-sm font-semibold text-brand-foreground shadow-md"
-          >
-            Abrir escáner <ScanLine className="size-4" />
-          </Link>
+        <div className="mt-auto p-3">
           <div className="label-mono px-1 flex items-center justify-between text-[10px]">
             <span>Plan Pro Activo</span>
             <span className="text-emerald-500 font-semibold">● En línea</span>
@@ -176,35 +173,36 @@ function AdminLayout() {
         aria-label="Navegación inferior"
       >
         <div className="relative grid h-16 grid-cols-5 items-center">
-          <BottomLink item={NAV[0]!} />
-          <BottomLink item={NAV[1]!} />
+          <BottomLink item={NAV[0]!} shortLabel="Inicio" />
+          <BottomLink item={NAV[1]!} shortLabel="Pases" />
           <div className="flex justify-center">
             <Link
               to="/pos"
-              aria-label="Escáner"
+              aria-label="Terminal POS"
               className="press -mt-8 grid size-16 place-items-center rounded-2xl bg-brand text-brand-foreground ring-4 ring-background shadow-lg"
             >
               <ScanLine className="size-7" />
             </Link>
           </div>
-          <BottomLink item={NAV[2]!} />
-          <BottomLink item={NAV[4]!} />
+          <BottomLink item={NAV[3]!} shortLabel="Reglas" />
+          <BottomLink item={NAV[4]!} shortLabel="Negocio" />
         </div>
       </nav>
     </div>
   );
 }
 
-function BottomLink({ item }: { item: NavItem }) {
+function BottomLink({ item, shortLabel }: { item: NavItem; shortLabel?: string }) {
   return (
     <Link
       to={item.to}
-      activeOptions={{ exact: true }}
+      search={item.search}
+      activeOptions={{ exact: true, includeSearch: Boolean(item.search) }}
       className={cn("flex flex-col items-center gap-1 text-muted-foreground")}
       activeProps={{ className: "!text-foreground" }}
     >
       <item.icon className="size-5" />
-      <span className="font-mono text-[9.5px] uppercase tracking-wider">{item.label}</span>
+      <span className="font-mono text-[9.5px] uppercase tracking-wider">{shortLabel || item.label}</span>
     </Link>
   );
 }

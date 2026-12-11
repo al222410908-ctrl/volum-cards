@@ -15,7 +15,7 @@ import {
   Zap,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,9 @@ import { HERO_CUSTOMER_ID, customerById, passSerial, type StaffMember, useVolum 
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/reglas")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    tab: search.tab === "config" ? ("config" as const) : ("reglas" as const),
+  }),
   head: () => ({
     meta: [
       { title: "Reglas de lealtad — Panel Stamply" },
@@ -53,11 +56,16 @@ function Field({ label, children, hint }: { label: string; children: ReactNode; 
 }
 
 function RulesPage() {
+  const { tab: searchTab } = Route.useSearch();
   const { rules, updateRules, preset, balanceOf, bizId, resetDemo } = useVolum();
   const hero = customerById(HERO_CUSTOMER_ID)!;
 
   // Estado de pestañas: Reglas vs Configuración del Negocio
-  const [activeTab, setActiveTab] = useState<"reglas" | "config">("reglas");
+  const [activeTab, setActiveTab] = useState<"reglas" | "config">(searchTab);
+
+  useEffect(() => {
+    setActiveTab(searchTab);
+  }, [searchTab]);
 
   // Estado para nuevo cajero
   const [newCashierName, setNewCashierName] = useState("");
