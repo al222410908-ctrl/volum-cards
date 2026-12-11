@@ -204,7 +204,7 @@ function AdminKitPage() {
           ${styles}
           <style>
             @page {
-              margin: 8mm;
+              margin: 0;
               size: ${format === "acrylic" ? "100mm 150mm" : format === "letter" ? "A5" : "100mm 100mm"};
             }
             * {
@@ -214,7 +214,7 @@ function AdminKitPage() {
             }
             html, body {
               margin: 0 !important;
-              padding: 0 !important;
+              padding: 8mm !important;
               background: #ffffff !important;
               display: flex !important;
               align-items: center !important;
