@@ -179,7 +179,10 @@ interface Ctx {
   balanceOf: (customerId: string) => Balance;
   txns: Txn[];
   setBiz: (id: BizId) => void;
-  login: (email: string, password?: string) => Promise<{ ok: boolean; error?: string }>;
+  login: (email: string, password?: string) => Promise<{ ok: boolean; needsVerification?: boolean; error?: string }>;
+  loginWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
+  resendVerification: (email: string) => Promise<{ ok: boolean; error?: string }>;
+  resetPassword: (email: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => void;
   registerMerchant: (input: {
     email: string;
@@ -193,7 +196,7 @@ interface Ctx {
     reward: string;
     goal: StampGoal;
     placeId?: string;
-  }) => Promise<{ ok: boolean; error?: string }>;
+  }) => Promise<{ ok: boolean; needsVerification?: boolean; error?: string }>;
   stamp: (
     customerId: string,
     source: TxnSource,
@@ -251,6 +254,35 @@ export function VolumProvider({ children }: { children: ReactNode }) {
 
     setState(next);
     setReady(true);
+
+    // Sincronizar sesión real de Supabase Auth (Google OAuth o correo verificado)
+    const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        const u = session.user;
+        const meta = (u.user_metadata || {}) as Record<string, any>;
+        const venueName = (meta.venueName as string) || "Mi Negocio";
+        const bizSlug =
+          (meta.bizId as BizId) ||
+          ((venueName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || `biz-${u.id.slice(0, 6)}`) as BizId);
+        const merchant: MerchantUser = {
+          id: u.id,
+          email: u.email || "",
+          name: (meta.name as string) || (meta.full_name as string) || u.email?.split("@")[0] || "Propietario",
+          role: "owner",
+          bizId: bizSlug,
+          venueName,
+        };
+        setUser(merchant);
+        setState((s) => ({ ...s, bizId: bizSlug }));
+        try {
+          localStorage.setItem(AUTH_USER_KEY, JSON.stringify(merchant));
+        } catch {}
+      }
+    });
+
+    return () => {
+      authSub.subscription.unsubscribe();
+    };
   }, []);
 
   // 2. Sincronización en Tiempo Real con Supabase (Carga inicial y WebSockets multi-dispositivo)
@@ -836,7 +868,47 @@ export function VolumProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (email: string, password?: string) => {
     const cleanEmail = email.trim().toLowerCase();
 
-    // 1. Intentar autenticar contra el backend si está disponible
+    // 1. Autenticación real con Supabase Auth (si hay contraseña)
+    if (password) {
+      try {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password,
+        });
+        if (error) {
+          const msg = error.message.toLowerCase();
+          if (msg.includes("email not confirmed")) {
+            return {
+              ok: false,
+              needsVerification: true,
+              error: "Tu correo aún no ha sido verificado. Revisa tu bandeja de entrada o reenvía el enlace.",
+            };
+          }
+        } else if (data.user) {
+          const meta = (data.user.user_metadata || {}) as Record<string, any>;
+          const venueName = (meta.venueName as string) || "Mi Negocio";
+          const bizSlug = (meta.bizId as BizId) || "coffee";
+          const merchant: MerchantUser = {
+            id: data.user.id,
+            email: data.user.email || cleanEmail,
+            name: (meta.name as string) || (meta.full_name as string) || "Propietario",
+            role: "owner",
+            bizId: bizSlug,
+            venueName,
+          };
+          setUser(merchant);
+          setState((s) => ({ ...s, bizId: bizSlug }));
+          if (typeof window !== "undefined") {
+            localStorage.setItem(AUTH_USER_KEY, JSON.stringify(merchant));
+          }
+          return { ok: true };
+        }
+      } catch {
+        // Sin conexión a Supabase: intentar respaldo local
+      }
+    }
+
+    // 2. Intentar autenticar contra el backend si está disponible
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
@@ -858,7 +930,7 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       // Backend no disponible o offline: pasamos al fallback local
     }
 
-    // 2. Fallback local: buscar en comercios de demostración o registrados localmente
+    // 3. Fallback local: buscar en comercios de demostración o registrados localmente
     const allMerchants = [...FALLBACK_MERCHANTS];
     try {
       if (typeof window !== "undefined") {
@@ -879,11 +951,54 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       return { ok: true };
     }
 
-    return { ok: false, error: "No existe una cuenta registrada con este correo." };
+    return { ok: false, error: "Correo o contraseña incorrectos, o la cuenta aún no existe." };
+  }, []);
+
+  const loginWithGoogle = useCallback(async () => {
+    try {
+      const redirectTo = typeof window !== "undefined" ? `${window.location.origin}/login` : undefined;
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo },
+      });
+      if (error) return { ok: false, error: error.message };
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "No se pudo iniciar sesión con Google." };
+    }
+  }, []);
+
+  const resendVerification = useCallback(async (email: string) => {
+    try {
+      const redirectTo = typeof window !== "undefined" ? `${window.location.origin}/login` : undefined;
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: email.trim().toLowerCase(),
+        options: { emailRedirectTo: redirectTo },
+      });
+      if (error) return { ok: false, error: error.message };
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "No se pudo reenviar el correo de verificación." };
+    }
+  }, []);
+
+  const resetPassword = useCallback(async (email: string) => {
+    try {
+      const redirectTo = typeof window !== "undefined" ? `${window.location.origin}/login` : undefined;
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+        redirectTo,
+      });
+      if (error) return { ok: false, error: error.message };
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "No se pudo enviar el enlace de recuperación." };
+    }
   }, []);
 
   const logout = useCallback(() => {
     setUser(null);
+    supabase.auth.signOut().catch(() => {});
     if (typeof window !== "undefined") {
       localStorage.removeItem(AUTH_USER_KEY);
     }
@@ -905,7 +1020,42 @@ export function VolumProvider({ children }: { children: ReactNode }) {
     }) => {
       let registeredMerchant: MerchantUser | null = null;
       let registeredRules: Rules | null = null;
+      let needsVerification = false;
+      const cleanEmail = input.email.trim().toLowerCase();
       const slug = (input.venue.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || `biz-${Date.now()}`) as BizId;
+
+      // 0. Registro real en Supabase Auth con verificación de correo y prevención de duplicados
+      try {
+        const redirectTo = typeof window !== "undefined" ? `${window.location.origin}/login` : undefined;
+        const { data: authData, error: authErr } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password: input.password || `Stmp-${Date.now()}!`,
+          options: {
+            emailRedirectTo: redirectTo,
+            data: {
+              name: input.name || "Propietario",
+              bizId: slug,
+              venueName: input.venue,
+              role: "owner",
+            },
+          },
+        });
+        if (authErr) {
+          const msg = authErr.message.toLowerCase();
+          if (msg.includes("already registered") || msg.includes("already exists")) {
+            return { ok: false, error: "Este correo ya está registrado. Inicia sesión o recupera tu contraseña." };
+          }
+        } else if (authData.user) {
+          if (Array.isArray(authData.user.identities) && authData.user.identities.length === 0) {
+            return { ok: false, error: "Este correo ya está registrado. Inicia sesión para continuar." };
+          }
+          if (!authData.session) {
+            needsVerification = true;
+          }
+        }
+      } catch {
+        // Si Supabase Auth no está disponible, continuamos con el respaldo local
+      }
 
       // 1. Intentar con el backend persistente
       try {
@@ -981,7 +1131,6 @@ export function VolumProvider({ children }: { children: ReactNode }) {
         source: "admin",
       };
 
-      setUser(registeredMerchant);
       setState((s) => ({
         ...s,
         bizId: newBizId,
@@ -990,11 +1139,14 @@ export function VolumProvider({ children }: { children: ReactNode }) {
         txns: { ...s.txns, [newBizId]: [initialTxn] },
       }));
 
-      if (typeof window !== "undefined") {
-        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(registeredMerchant));
+      if (!needsVerification) {
+        setUser(registeredMerchant);
+        if (typeof window !== "undefined") {
+          localStorage.setItem(AUTH_USER_KEY, JSON.stringify(registeredMerchant));
+        }
       }
 
-      return { ok: true };
+      return { ok: true, needsVerification };
     },
     [],
   );
@@ -1032,6 +1184,9 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       txns: currentTxns,
       setBiz,
       login,
+      loginWithGoogle,
+      resendVerification,
+      resetPassword,
       logout,
       registerMerchant,
       stamp,
@@ -1050,6 +1205,9 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       currentTxns,
       setBiz,
       login,
+      loginWithGoogle,
+      resendVerification,
+      resetPassword,
       logout,
       registerMerchant,
       stamp,

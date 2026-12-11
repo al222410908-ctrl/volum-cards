@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
+import { CookieConsentProvider } from "@/components/volum/CookieConsent";
 import { VolumProvider } from "@/lib/store";
 import { ThemeProvider } from "@/lib/theme";
 
@@ -135,9 +136,11 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <VolumProvider>
-          {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-          <Outlet />
-          <Toaster position="top-center" />
+          <CookieConsentProvider>
+            {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+            <Outlet />
+            <Toaster position="top-center" />
+          </CookieConsentProvider>
         </VolumProvider>
       </ThemeProvider>
     </QueryClientProvider>

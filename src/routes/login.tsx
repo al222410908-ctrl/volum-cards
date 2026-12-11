@@ -27,6 +27,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { LegalFooter } from "@/components/volum/CookieConsent";
 import { StampGrid } from "@/components/volum/StampGrid";
 import { Wordmark } from "@/components/volum/Logo";
 import { STAMP_GOAL_OPTIONS, type StampGoal } from "@/lib/businesses";
@@ -127,11 +128,34 @@ const CATEGORIES = [
   },
 ];
 
-type FlowView = "login" | "reg_account" | "test_quiz" | "test_summary";
+type FlowView = "login" | "reg_account" | "test_quiz" | "test_summary" | "verify_email";
+
+function GoogleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-4 shrink-0" aria-hidden>
+      <path
+        fill="#4285F4"
+        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+      />
+    </svg>
+  );
+}
 
 function LoginPage() {
   const navigate = useNavigate();
-  const { user, login, registerMerchant } = useVolum();
+  const { user, login, loginWithGoogle, resendVerification, resetPassword, registerMerchant } = useVolum();
 
   const [view, setView] = useState<FlowView>("login");
 
@@ -140,11 +164,14 @@ function LoginPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [pendingVerifyEmail, setPendingVerifyEmail] = useState("");
+  const [resendCooldown, setResendCooldown] = useState(0);
 
   // Registro: Paso 1 (Credenciales de cuenta de propietario)
   const [regName, setRegName] = useState("");
   const [regEmail, setRegEmail] = useState("");
   const [regPassword, setRegPassword] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   // Mini Test: Pasos interactivos (0 a 4)
   const [quizStep, setQuizStep] = useState(0);
@@ -164,6 +191,13 @@ function LoginPage() {
     }
   }, [user, navigate]);
 
+  // Cooldown visual de 60s para reenviar verificación
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setTimeout(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
+
   // Manejador de Login Directo -> Dashboard
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -172,10 +206,14 @@ function LoginPage() {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const res = await login(email.trim(), password.trim() || "password123");
+      const res = await login(email.trim(), password.trim());
       if (res.ok) {
         toast.success("¡Bienvenido! Entrando a tu dashboard...");
         navigate({ to: "/admin" });
+      } else if (res.needsVerification) {
+        setPendingVerifyEmail(email.trim());
+        setView("verify_email");
+        setErrorMsg(res.error || null);
       } else {
         setErrorMsg(res.error || "No fue posible iniciar sesión");
       }
@@ -186,11 +224,55 @@ function LoginPage() {
     }
   };
 
+  const handleGoogleLogin = async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    const res = await loginWithGoogle();
+    if (!res.ok) {
+      setErrorMsg(res.error || "No se pudo conectar con Google");
+      setLoading(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    if (!email.trim()) {
+      setErrorMsg("Escribe primero tu correo electrónico para enviarte el enlace de recuperación.");
+      return;
+    }
+    setLoading(true);
+    const res = await resetPassword(email.trim());
+    setLoading(false);
+    if (res.ok) {
+      toast.success("Enlace enviado", { description: "Revisa tu correo para restablecer tu contraseña." });
+    } else {
+      setErrorMsg(res.error || "No se pudo enviar el correo de recuperación.");
+    }
+  };
+
+  const handleResendEmail = async () => {
+    if (resendCooldown > 0 || !pendingVerifyEmail) return;
+    const res = await resendVerification(pendingVerifyEmail);
+    if (res.ok) {
+      setResendCooldown(60);
+      toast.success("Correo reenviado", { description: `Revisa tu bandeja en ${pendingVerifyEmail}` });
+    } else {
+      toast.error(res.error || "No se pudo reenviar el correo");
+    }
+  };
+
   // Paso 1 de Registro: Validar cuenta y pasar al Mini Test
   const handleAccountSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!regName.trim() || !regEmail.trim()) {
       setErrorMsg("Por favor completa tu nombre y correo");
+      return;
+    }
+    if (regPassword.trim().length < 6) {
+      setErrorMsg("La contraseña debe tener al menos 6 caracteres.");
+      return;
+    }
+    if (!acceptedTerms) {
+      setErrorMsg("Debes aceptar los Términos de Uso y el Aviso de Privacidad para continuar.");
       return;
     }
     setErrorMsg(null);
@@ -238,8 +320,15 @@ function LoginPage() {
       });
 
       if (res.ok) {
-        toast.success("¡Tu negocio ha sido configurado! Bienvenido a tu dashboard.");
-        navigate({ to: "/admin" });
+        if (res.needsVerification) {
+          setPendingVerifyEmail(regEmail.trim());
+          setResendCooldown(60);
+          setView("verify_email");
+          toast.success("¡Cuenta creada! Revisa tu correo para verificarla.");
+        } else {
+          toast.success("¡Tu negocio ha sido configurado! Bienvenido a tu dashboard.");
+          navigate({ to: "/admin" });
+        }
       } else {
         setErrorMsg(res.error || "Error al activar el negocio");
       }
@@ -293,6 +382,24 @@ function LoginPage() {
               )}
 
               <form onSubmit={handleLoginSubmit} className="space-y-4">
+                <button
+                  type="button"
+                  onClick={handleGoogleLogin}
+                  disabled={loading}
+                  className="w-full h-11 px-4 rounded-xl border border-hairline bg-obsidian hover:bg-graphite text-sm font-semibold text-foreground transition-all flex items-center justify-center gap-2.5 shadow-sm"
+                >
+                  <GoogleIcon />
+                  <span>Continuar con Google</span>
+                </button>
+
+                <div className="relative flex items-center py-1">
+                  <div className="flex-grow border-t border-hairline" />
+                  <span className="mx-3 shrink text-[10px] font-mono uppercase text-muted-foreground">
+                    o con tu correo
+                  </span>
+                  <div className="flex-grow border-t border-hairline" />
+                </div>
+
                 <div className="space-y-1.5">
                   <label className="text-xs font-mono text-muted-foreground flex items-center gap-1.5">
                     <Mail className="size-3.5" />
@@ -309,10 +416,19 @@ function LoginPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-mono text-muted-foreground flex items-center gap-1.5">
-                    <Lock className="size-3.5" />
-                    <span>Contraseña</span>
-                  </label>
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-mono text-muted-foreground flex items-center gap-1.5">
+                      <Lock className="size-3.5" />
+                      <span>Contraseña</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleForgotPassword}
+                      className="text-[11px] font-medium text-brand hover:underline"
+                    >
+                      ¿Olvidaste tu contraseña?
+                    </button>
+                  </div>
                   <input
                     type="password"
                     required
@@ -422,12 +538,34 @@ function LoginPage() {
                   <input
                     type="password"
                     required
+                    minLength={6}
                     value={regPassword}
                     onChange={(e) => setRegPassword(e.target.value)}
                     placeholder="Mínimo 6 caracteres"
                     className="w-full h-11 px-3.5 rounded-xl bg-obsidian border border-hairline text-foreground text-sm placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand transition-all"
                   />
                 </div>
+
+                <label className="flex items-start gap-2.5 pt-1 text-xs text-muted-foreground cursor-pointer">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={acceptedTerms}
+                    onChange={(e) => setAcceptedTerms(e.target.checked)}
+                    className="mt-0.5 size-4 accent-brand rounded border-hairline shrink-0"
+                  />
+                  <span className="leading-relaxed">
+                    He leído y acepto los{" "}
+                    <Link to="/terminos" className="underline text-foreground hover:text-brand">
+                      Términos y Condiciones de Uso
+                    </Link>{" "}
+                    y el{" "}
+                    <Link to="/privacidad" className="underline text-foreground hover:text-brand">
+                      Aviso de Privacidad
+                    </Link>
+                    .
+                  </span>
+                </label>
 
                 <Button
                   type="submit"
@@ -897,12 +1035,52 @@ function LoginPage() {
             </div>
           </div>
         )}
+
+        {/* ========================================================
+            VISTA 5: VERIFICACIÓN DE CORREO ELECTRÓNICO
+        ======================================================== */}
+        {view === "verify_email" && (
+          <div className="max-w-md mx-auto rounded-2xl bg-card border border-hairline p-6 md:p-8 text-center space-y-5 shadow-xl animate-in fade-in duration-300">
+            <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-brand/15 text-brand">
+              <Mail className="size-7" />
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-xl font-semibold text-foreground">Verifica tu correo electrónico</h2>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Enviamos un enlace de confirmación a{" "}
+                <strong className="text-foreground">{pendingVerifyEmail}</strong>. Ábrelo para activar tu negocio y
+                evitar cuentas duplicadas.
+              </p>
+            </div>
+
+            <div className="space-y-2.5 pt-2">
+              <Button
+                type="button"
+                variant="brand"
+                disabled={resendCooldown > 0}
+                onClick={handleResendEmail}
+                className="w-full h-10 text-xs font-semibold"
+              >
+                {resendCooldown > 0
+                  ? `Reenviar enlace en ${resendCooldown}s`
+                  : "Reenviar correo de verificación"}
+              </Button>
+              <button
+                type="button"
+                onClick={() => {
+                  setView("login");
+                  setErrorMsg(null);
+                }}
+                className="w-full py-2 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors"
+              >
+                ← Volver a Iniciar Sesión
+              </button>
+            </div>
+          </div>
+        )}
       </main>
 
-      {/* Footer */}
-      <footer className="max-w-5xl mx-auto w-full py-4 text-center border-t border-hairline text-xs font-mono text-muted-foreground">
-        Stamply · Plataforma de Lealtad y Retención de Clientes para Comercios Físicos
-      </footer>
+      <LegalFooter className="mt-8" />
     </div>
   );
 }

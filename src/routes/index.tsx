@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowUpRight, Smartphone, Star, Wallet } from "lucide-react";
 
 import { BizRail } from "@/components/volum/BizSwitcher";
+import { LegalFooter } from "@/components/volum/CookieConsent";
 import { StampGrid } from "@/components/volum/StampGrid";
 import { TelemetryTicker } from "@/components/volum/Ticker";
 import { TopBar } from "@/components/volum/TopBar";
@@ -171,6 +172,7 @@ function Hub() {
           ))}
         </section>
       </main>
+      <LegalFooter />
     </div>
   );
 }
