@@ -1,15 +1,21 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
+  Cake,
   CheckCircle2,
+  Gift,
+  History,
   MessageCircle,
   Phone,
+  Plus,
+  RotateCcw,
   Share2,
   Smartphone,
   Sparkles,
   Star,
+  Store,
   User,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -17,20 +23,27 @@ import { AddToHomeSheet } from "@/components/volum/AddToHomeSheet";
 import { PassQR } from "@/components/volum/PassQR";
 import { ReviewModal } from "@/components/volum/ReviewModal";
 import { WalletPass } from "@/components/volum/WalletPass";
+import { useNow } from "@/hooks/use-now";
 import { fireRewardConfetti } from "@/lib/confetti";
-import { isComplete } from "@/lib/loyalty";
+import { computeCustomerTier, isComplete } from "@/lib/loyalty";
 import { sfx } from "@/lib/sound";
 import { ThemeToggle } from "@/lib/theme";
 import {
+  ago,
   customerById,
+  findCustomerByPhone,
+  getCustomerWalletCards,
   getStoredCustomerProfile,
   getWhatsAppLoyaltyUrl,
   passSerial,
+  recordCustomerWalletVisit,
   saveCustomerProfile,
   useVolum,
   type AttributionChannel,
   type Customer,
+  type SavedWalletCard,
 } from "@/lib/store";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/card")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -78,12 +91,14 @@ function CardPage() {
     preset,
     rules,
     balanceOf,
+    txns = [],
     bizId,
     setBiz,
     grantWelcomeStamps,
     trackAttribution,
     trackReviewClick,
   } = useVolum();
+  const now = useNow(30_000);
 
   useEffect(() => {
     if (searchBizId && searchBizId !== bizId) {
@@ -115,7 +130,7 @@ function CardPage() {
       id: "pending",
       name: "Nuevo Cliente",
       phone: "",
-      tier: "Silver",
+      tier: "Bronze",
     };
   });
 
@@ -125,8 +140,10 @@ function CardPage() {
     return !getStoredCustomerProfile();
   });
 
+  const [authMode, setAuthMode] = useState<"register" | "recover">("register");
   const [inputName, setInputName] = useState("");
   const [inputPhone, setInputPhone] = useState("");
+  const [inputBirthday, setInputBirthday] = useState("");
   const [registerError, setRegisterError] = useState("");
   const [registering, setRegistering] = useState(false);
 
@@ -142,6 +159,21 @@ function CardPage() {
   const [impactKey, setImpactKey] = useState(0);
   const [sheet, setSheet] = useState(false);
   const [review, setReview] = useState(false);
+  const [walletCards, setWalletCards] = useState<SavedWalletCard[]>([]);
+
+  // Guardar este negocio en "Mis Tarjetas" para cambio rápido entre comercios locales
+  useEffect(() => {
+    if (customer.id !== "pending" && activeBizId && venue) {
+      recordCustomerWalletVisit(activeBizId, venue);
+      setWalletCards(getCustomerWalletCards());
+    }
+  }, [customer.id, activeBizId, venue]);
+
+  // Historial reciente del cliente en este negocio
+  const myHistory = useMemo(
+    () => txns.filter((t) => t.customerId === customer.id && !t.voided).slice(0, 5),
+    [txns, customer.id],
+  );
 
   // Reaccionar en tiempo real cuando el POS sella o canjea el premio del cliente
   const prevBalanceRef = useRef<{ stamps: number; redeemed: number } | null>(null);
@@ -167,6 +199,38 @@ function CardPage() {
     }
   }, [balance.stamps, balance.redeemed, customer.id, goal, placeId, reward]);
 
+  const handleRecover = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRegisterError("");
+    const cleanPhone = inputPhone.trim().replace(/\s+/g, "");
+    if (cleanPhone.length < 8) {
+      setRegisterError("Ingresa el número de WhatsApp/teléfono con el que te registraste.");
+      return;
+    }
+
+    setRegistering(true);
+    try {
+      const existing = await findCustomerByPhone(cleanPhone);
+      if (!existing) {
+        setRegisterError(
+          "No encontramos una tarjeta con ese número. Cambia a 'Soy nuevo' para registrarte en 10 segundos.",
+        );
+        return;
+      }
+      await saveCustomerProfile(existing, activeBizId, { skipBalanceReset: true });
+      setCustomer(existing);
+      setOnboardingOpen(false);
+      sfx.beep();
+      toast.success(`¡Bienvenido de vuelta, ${existing.name}!`, {
+        description: "Recuperamos tu tarjeta y tus sellos acumulados.",
+      });
+    } catch {
+      setRegisterError("No pudimos buscar tu tarjeta ahora. Intenta de nuevo.");
+    } finally {
+      setRegistering(false);
+    }
+  };
+
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setRegisterError("");
@@ -182,12 +246,32 @@ function CardPage() {
 
     setRegistering(true);
     try {
+      // Evitar duplicados: si el número ya existe, recuperar automáticamente
+      const existing = await findCustomerByPhone(cleanPhone);
+      if (existing) {
+        await saveCustomerProfile(existing, activeBizId, { skipBalanceReset: true });
+        setCustomer(existing);
+        setOnboardingOpen(false);
+        sfx.beep();
+        toast.success(`¡Ya tenías tarjeta, ${existing.name}!`, {
+          description: "Vinculamos tu pase existente para no perder tus sellos.",
+        });
+        return;
+      }
+
       const generatedId = `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      let birthdayMmDd: string | undefined;
+      if (inputBirthday && /^\d{4}-\d{2}-\d{2}$/.test(inputBirthday)) {
+        birthdayMmDd = inputBirthday.slice(5);
+      }
+
       const newCust: Customer = {
         id: generatedId,
         name: inputName.trim(),
         phone: cleanPhone.startsWith("+") ? cleanPhone : `+52 ${cleanPhone}`,
-        tier: "Silver",
+        tier: computeCustomerTier({ stamps: 0, redeemed: 0 }),
+        ...(birthdayMmDd ? { birthday: birthdayMmDd } : {}),
+        ...(referralCode ? { referredBy: referralCode } : {}),
       };
 
       await saveCustomerProfile(newCust, activeBizId);
@@ -198,7 +282,7 @@ function CardPage() {
       fireRewardConfetti();
       if (initialBal.stamps > 0) {
         toast.success(`¡Bienvenido, ${newCust.name}!`, {
-          description: `Regalo de bienvenida: ya tienes ${initialBal.stamps} ${initialBal.stamps === 1 ? "sello" : "sellos"} en ${venue}${referralCode ? " (por invitación)" : ""}.`,
+          description: `Regalo de bienvenida: ya tienes ${initialBal.stamps} ${initialBal.stamps === 1 ? "sello" : "sellos"} en ${venue}${referralCode ? " (tu amigo ganará bono en tu primer consumo en caja)" : ""}.`,
         });
       } else {
         toast.success(`¡Bienvenido, ${newCust.name}!`, {
@@ -231,6 +315,8 @@ function CardPage() {
     window.open(url, "_blank", "noopener,noreferrer");
   };
 
+  const referralBonus = rules?.referralBonusStamps ?? 1;
+
   return (
     <div className="min-h-screen">
       {/* Cabecera exclusiva para el cliente */}
@@ -241,23 +327,62 @@ function CardPage() {
               ST
             </span>
             <div className="flex flex-col leading-tight">
-              <span className="font-bold text-xs tracking-tight text-foreground truncate max-w-[200px]">
+              <span className="font-bold text-xs tracking-tight text-foreground truncate max-w-[180px]">
                 {venue}
               </span>
               <span className="text-[10px] font-mono text-muted-foreground">
-                Tarjeta de Fidelidad Digital · Stamply
+                Tarjeta Digital · Stamply
               </span>
             </div>
           </div>
-          <ThemeToggle />
+          <div className="flex items-center gap-1.5">
+            {customer.id !== "pending" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("recover");
+                  setOnboardingOpen(true);
+                }}
+                title="Cambiar o recuperar cuenta por teléfono"
+                className="inline-flex items-center gap-1 rounded-lg border border-hairline px-2 py-1 text-[10px] font-mono text-muted-foreground hover:text-foreground"
+              >
+                <RotateCcw className="size-3" />
+                <span>Cambiar</span>
+              </button>
+            )}
+            <ThemeToggle />
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-md px-4 pb-20 pt-6">
+      <main className="mx-auto max-w-md px-4 pb-20 pt-5">
+        {/* Selector "Mis Tarjetas" si el cliente tiene tarjetas en varios negocios locales */}
+        {walletCards.length > 1 && (
+          <div className="mb-4 flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            {walletCards.map((card) => (
+              <button
+                key={card.bizId}
+                type="button"
+                onClick={() => setBiz(card.bizId)}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors",
+                  card.bizId === activeBizId
+                    ? "border-brand bg-brand/15 text-brand font-semibold"
+                    : "border-hairline bg-card text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Store className="size-3" />
+                <span className="max-w-[120px] truncate">{card.venue}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
         <WalletPass
           preset={preset}
           rules={rules}
           stamps={balance.stamps}
+          redeemed={balance.redeemed}
           customer={customer}
           serial={serial}
           impactKey={impactKey}
@@ -316,6 +441,37 @@ function CardPage() {
           </div>
         </div>
 
+        {/* Historial reciente de visitas del cliente */}
+        {myHistory.length > 0 && (
+          <div className="surface mt-4 rounded-2xl p-4 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="label-mono flex items-center gap-1.5">
+                <History className="size-3 text-brand" /> Tus últimos movimientos
+              </span>
+              <span className="num text-[11px] text-muted-foreground">
+                {balance.redeemed} premio(s) canjeados
+              </span>
+            </div>
+            <ul className="divide-y divide-hairline">
+              {myHistory.map((t) => (
+                <li key={t.id} className="flex items-center justify-between py-2 text-xs">
+                  <span className="flex items-center gap-2 font-medium text-foreground">
+                    {t.kind === "redeem" ? (
+                      <Gift className="size-3.5 text-gold" />
+                    ) : (
+                      <Plus className="size-3.5 text-stamp" />
+                    )}
+                    {t.kind === "redeem"
+                      ? `Canje: ${reward}`
+                      : `+${t.count ?? 1} sello${(t.count ?? 1) > 1 ? "s" : ""}`}
+                  </span>
+                  <span className="num text-[11px] text-muted-foreground">{ago(t.at, now)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {/* Reseña rápida si el comercio configuró Place ID */}
         {placeId && !placeId.startsWith("ChIJ-demo-") && (
           <div className="surface mt-4 rounded-2xl p-4 flex items-center justify-between gap-3">
@@ -339,15 +495,16 @@ function CardPage() {
           </div>
         )}
 
-        {/* Invita a un amigo (Modo Referidos) */}
+        {/* Invita a un amigo (Referidos bilaterales) */}
         <div className="surface mt-4 rounded-2xl p-4 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
               <Share2 className="size-3.5 text-brand shrink-0" />
-              <span className="truncate">Invita a un amigo a {venue}</span>
+              <span className="truncate">Invita a un amigo y gana +{referralBonus} sello</span>
             </div>
             <p className="mt-0.5 text-[11px] text-muted-foreground">
-              Comparte tu enlace para que reciba sello de bienvenida al registrarse.
+              Tu amigo recibe bienvenida y tú ganas +{referralBonus} sello en su primer consumo en
+              caja.
             </p>
           </div>
           <Button
@@ -363,7 +520,7 @@ function CardPage() {
                 navigator
                   .share({
                     title: `Tarjeta de ${venue}`,
-                    text: `¡Saca tu tarjeta de sellos de ${venue} sin descargar apps!`,
+                    text: `¡Saca tu tarjeta de sellos de ${venue} sin descargar apps y empieza con regalo de bienvenida!`,
                     url,
                   })
                   .catch(() => {});
@@ -378,7 +535,7 @@ function CardPage() {
         </div>
       </main>
 
-      {/* MODAL DE BIENVENIDA Y REGISTRO EN EL PRIMER ESCANEO */}
+      {/* MODAL DE BIENVENIDA: REGISTRO O RECUPERACIÓN POR TELÉFONO */}
       {onboardingOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4">
           <div className="w-full max-w-sm rounded-3xl border border-hairline bg-card p-6 text-foreground space-y-4 shadow-2xl relative animate-in fade-in zoom-in-95 duration-200">
@@ -391,58 +548,137 @@ function CardPage() {
                 Tarjeta de Lealtad Digital
               </span>
               <h2 className="text-xl font-black text-foreground tracking-tight">
-                ¡Bienvenido a {venue}!
+                {authMode === "register" ? `¡Bienvenido a ${venue}!` : "Recupera tu tarjeta"}
               </h2>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Ingresa tus datos una sola vez para acumular visitas y ganar tu premio:{" "}
-                <span className="font-semibold text-foreground">{reward}</span>.
+                {authMode === "register" ? (
+                  <>
+                    Regístrate en 10 segundos para ganar:{" "}
+                    <span className="font-semibold text-foreground">{reward}</span>.
+                  </>
+                ) : (
+                  "Ingresa tu número de WhatsApp para restaurar tus sellos sin perder tu progreso."
+                )}
               </p>
             </div>
 
-            <form onSubmit={handleRegister} className="space-y-3 pt-2">
-              <div className="space-y-1">
-                <label className="text-[11px] font-mono text-muted-foreground uppercase flex items-center gap-1.5">
-                  <User className="size-3" /> Tu Nombre Completo
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={inputName}
-                  onChange={(e) => setInputName(e.target.value)}
-                  placeholder="Ej. Juan Pérez"
-                  className="h-10 w-full rounded-xl border border-hairline bg-background px-3 text-sm text-foreground outline-none focus:border-brand"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] font-mono text-muted-foreground uppercase flex items-center gap-1.5">
-                  <Phone className="size-3" /> WhatsApp / Teléfono
-                </label>
-                <input
-                  type="tel"
-                  required
-                  value={inputPhone}
-                  onChange={(e) => setInputPhone(e.target.value)}
-                  placeholder="Ej. 55 1234 5678"
-                  className="h-10 w-full rounded-xl border border-hairline bg-background px-3 text-sm text-foreground outline-none focus:border-brand"
-                />
-                <span className="text-[10px] text-muted-foreground block">
-                  Para identificarte en caja y enviarte tus recompensas.
-                </span>
-              </div>
-
-              {registerError && (
-                <p className="text-xs text-rose-500 font-medium">{registerError}</p>
-              )}
-
-              <Button
-                type="submit"
-                disabled={registering}
-                className="w-full bg-brand hover:bg-brand/90 text-brand-foreground font-bold text-sm h-11 rounded-xl shadow-lg mt-2"
+            {/* Selector Registro vs Recuperar */}
+            <div className="grid grid-cols-2 rounded-xl border border-hairline bg-obsidian p-1 text-xs font-mono">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("register");
+                  setRegisterError("");
+                }}
+                className={cn(
+                  "rounded-lg py-1.5 transition-colors",
+                  authMode === "register"
+                    ? "bg-brand text-brand-foreground font-semibold"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
               >
-                {registering ? "Creando tarjeta..." : "Obtener mi Tarjeta de Sellos"}
-              </Button>
-            </form>
+                Soy nuevo
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("recover");
+                  setRegisterError("");
+                }}
+                className={cn(
+                  "rounded-lg py-1.5 transition-colors",
+                  authMode === "recover"
+                    ? "bg-brand text-brand-foreground font-semibold"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                Ya tengo tarjeta
+              </button>
+            </div>
+
+            {authMode === "register" ? (
+              <form onSubmit={handleRegister} className="space-y-3 pt-1">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-mono text-muted-foreground uppercase flex items-center gap-1.5">
+                    <User className="size-3" /> Tu Nombre Completo
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={inputName}
+                    onChange={(e) => setInputName(e.target.value)}
+                    placeholder="Ej. Juan Pérez"
+                    className="h-10 w-full rounded-xl border border-hairline bg-background px-3 text-sm text-foreground outline-none focus:border-brand"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-mono text-muted-foreground uppercase flex items-center gap-1.5">
+                    <Phone className="size-3" /> WhatsApp / Teléfono
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={inputPhone}
+                    onChange={(e) => setInputPhone(e.target.value)}
+                    placeholder="Ej. 55 1234 5678"
+                    className="h-10 w-full rounded-xl border border-hairline bg-background px-3 text-sm text-foreground outline-none focus:border-brand"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-mono text-muted-foreground uppercase flex items-center gap-1.5">
+                    <Cake className="size-3" /> Cumpleaños (Opcional · para regalo)
+                  </label>
+                  <input
+                    type="date"
+                    value={inputBirthday}
+                    onChange={(e) => setInputBirthday(e.target.value)}
+                    className="h-10 w-full rounded-xl border border-hairline bg-background px-3 text-sm text-foreground outline-none focus:border-brand"
+                  />
+                </div>
+
+                {registerError && (
+                  <p className="text-xs text-rose-500 font-medium">{registerError}</p>
+                )}
+
+                <Button
+                  type="submit"
+                  disabled={registering}
+                  className="w-full bg-brand hover:bg-brand/90 text-brand-foreground font-bold text-sm h-11 rounded-xl shadow-lg mt-1"
+                >
+                  {registering ? "Creando tarjeta..." : "Obtener mi Tarjeta de Sellos"}
+                </Button>
+              </form>
+            ) : (
+              <form onSubmit={handleRecover} className="space-y-3 pt-1">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-mono text-muted-foreground uppercase flex items-center gap-1.5">
+                    <Phone className="size-3" /> WhatsApp / Teléfono registrado
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={inputPhone}
+                    onChange={(e) => setInputPhone(e.target.value)}
+                    placeholder="Ej. 55 1234 5678"
+                    className="h-10 w-full rounded-xl border border-hairline bg-background px-3 text-sm text-foreground outline-none focus:border-brand"
+                  />
+                </div>
+
+                {registerError && (
+                  <p className="text-xs text-rose-500 font-medium">{registerError}</p>
+                )}
+
+                <Button
+                  type="submit"
+                  disabled={registering}
+                  className="w-full bg-brand hover:bg-brand/90 text-brand-foreground font-bold text-sm h-11 rounded-xl shadow-lg"
+                >
+                  {registering ? "Buscando..." : "Recuperar mis sellos"}
+                </Button>
+              </form>
+            )}
           </div>
         </div>
       )}

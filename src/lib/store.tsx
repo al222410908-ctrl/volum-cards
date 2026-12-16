@@ -10,6 +10,13 @@ import {
 import type { ReactNode } from "react";
 
 import {
+  createDefaultTrialSubscription,
+  getEffectivePlan,
+  getTrialDaysLeft,
+  type PlanDefinition,
+  type SubscriptionState,
+} from "./billing";
+import {
   BIZ_ORDER,
   BUSINESSES,
   getBusinessPreset,
@@ -22,12 +29,16 @@ import {
 import {
   addStamp,
   clampToGoal,
+  computeCustomerTier,
   createWelcomeBalance,
   isDoubleStampDay,
+  normalizePhone,
   redeem,
+  undoStamp,
   type Balance,
   type RedeemResult,
   type StampResult,
+  type UndoStampResult,
 } from "./loyalty";
 import { supabase } from "./supabase";
 
@@ -36,6 +47,8 @@ export interface Customer {
   name: string;
   phone: string;
   tier: "Gold VIP" | "Silver" | "Bronze";
+  birthday?: string; // Formato MM-DD (opcional)
+  referredBy?: string;
 }
 
 export const CUSTOMERS: Customer[] = [
@@ -171,6 +184,18 @@ export interface Rules {
   customStyleLabel?: string;
   // Analítica real del negocio
   analytics?: BusinessAnalytics;
+  // Suscripción, ROI, referidos y terminal aislada
+  subscription?: SubscriptionState;
+  avgTicketMxn?: number;
+  referralBonusStamps?: number;
+  posPairingCode?: string;
+}
+
+export interface BranchSummary {
+  bizId: BizId;
+  venue: string;
+  city?: string;
+  category?: string;
 }
 
 export const EMPTY_ANALYTICS: BusinessAnalytics = {
@@ -191,6 +216,9 @@ export interface Txn {
   at: number;
   source: TxnSource;
   stampedBy?: string;
+  count?: number;
+  ticketAmount?: number;
+  voided?: boolean;
 }
 
 interface State {
@@ -207,7 +235,33 @@ const STORAGE_KEY = "stamply:v3";
 const AUTH_USER_KEY = "stamply:auth_user";
 const LEGACY_AUTH_USER_KEY = "volumcards:auth_user";
 const STAFF_KEY_PREFIX = "stamply:staff:";
+const BRANCHES_KEY_PREFIX = "stamply:branches:";
+const REFERRAL_REWARDED_KEY = "stamply:referral_rewarded";
+const WALLET_CARDS_KEY = "stamply:wallet_cards";
 const BROADCAST_CHANNEL = "stamply_channel";
+
+function loadBranches(ownerEmail: string | undefined): BranchSummary[] {
+  if (typeof window === "undefined" || !ownerEmail) return [];
+  try {
+    const raw = localStorage.getItem(`${BRANCHES_KEY_PREFIX}${ownerEmail.toLowerCase()}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as BranchSummary[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveBranches(ownerEmail: string | undefined, list: BranchSummary[]) {
+  if (typeof window === "undefined" || !ownerEmail) return;
+  try {
+    localStorage.setItem(`${BRANCHES_KEY_PREFIX}${ownerEmail.toLowerCase()}`, JSON.stringify(list));
+  } catch {}
+}
+
+function generatePairingCode(): string {
+  return Math.random().toString(36).slice(2, 8).toUpperCase();
+}
 
 function loadLocalStaff(bizId: string): StaffMember[] | undefined {
   if (typeof window === "undefined") return undefined;
@@ -253,6 +307,8 @@ function presetRules(p: BusinessPreset): Rules {
     hours: p.hours ?? "Lun–Sáb 9:00 – 20:00",
     menuHighlights: p.menuHighlights ?? [],
     showWatermark: true,
+    avgTicketMxn: 110,
+    referralBonusStamps: 1,
   };
 }
 
@@ -281,7 +337,24 @@ interface Ctx {
   txns: Txn[];
   txCounts: TxCounts;
   analytics: BusinessAnalytics;
+  subscription: SubscriptionState;
+  plan: PlanDefinition;
+  trialDaysLeft: number;
+  branches: BranchSummary[];
   setBiz: (id: BizId) => void;
+  createBranch: (input: {
+    venue: string;
+    category: string;
+    city: string;
+    about?: string;
+    unit: string;
+    unitPlural: string;
+    reward: string;
+    goal: StampGoal;
+    placeId?: string;
+  }) => Promise<{ ok: boolean; bizId?: BizId; venue?: string; error?: string }>;
+  updateSubscription: (sub: SubscriptionState) => void;
+  ensurePosPairingCode: () => string;
   login: (
     email: string,
     password?: string,
@@ -306,8 +379,15 @@ interface Ctx {
   stamp: (
     customerId: string,
     source: TxnSource,
-    opts?: { enforceCooldown?: boolean; stampedBy?: string; count?: number; autoDouble?: boolean },
-  ) => StampResult;
+    opts?: {
+      enforceCooldown?: boolean;
+      stampedBy?: string;
+      count?: number;
+      autoDouble?: boolean;
+      ticketAmount?: number;
+    },
+  ) => StampResult & { txnId?: string; referralAwardedTo?: string };
+  undoRecentStamp: (txnId: string, opts?: { stampedBy?: string }) => UndoStampResult;
   grantWelcomeStamps: (customerId: string, bizIdOverride?: BizId) => Balance;
   redeemReward: (
     customerId: string,
@@ -762,7 +842,8 @@ export function VolumProvider({ children }: { children: ReactNode }) {
     const goal = activeRules?.goal ?? 8;
     const doubleToday =
       opts?.autoDouble !== false && isDoubleStampDay(activeRules?.doubleStampDays, now);
-    const count = opts?.count ?? (doubleToday ? 2 : 1);
+    const baseCount = opts?.count ?? 1;
+    const count = opts?.count ? opts.count : doubleToday ? 2 : baseCount;
     const res = addStamp(b, goal, now, {
       enforceCooldown: opts?.enforceCooldown,
       count,
@@ -771,15 +852,75 @@ export function VolumProvider({ children }: { children: ReactNode }) {
     if (res.ok) {
       const cashierName = opts?.stampedBy || "Caja Principal";
       const prevCounts = s.txCounts[s.bizId] ?? { stamps: 0, redeems: 0 };
+      const ticketAmount =
+        typeof opts?.ticketAmount === "number" && opts.ticketAmount > 0
+          ? Math.round(opts.ticketAmount)
+          : undefined;
+      const newTxns = pushTxn(
+        s,
+        {
+          customerId,
+          kind: "stamp",
+          source,
+          stampedBy: cashierName,
+          count: res.added,
+          ...(ticketAmount ? { ticketAmount } : {}),
+        },
+        now,
+      );
+      const createdTxn = newTxns[0];
+
+      // Bono bilateral de referido en el primer sello en POS
+      let referralAwardedTo: string | undefined;
+      let updatedBalancesForBiz: Record<string, Balance> = {
+        ...(s.balances[s.bizId] || {}),
+        [customerId]: res.balance,
+      };
+      const referralBonus = activeRules?.referralBonusStamps ?? 1;
+      if (source === "pos" && referralBonus > 0 && typeof window !== "undefined") {
+        try {
+          const customer = customerById(customerId);
+          const rewardedMap = JSON.parse(
+            localStorage.getItem(REFERRAL_REWARDED_KEY) || "{}",
+          ) as Record<string, boolean>;
+          const refKey = `${s.bizId}:${customerId}`;
+          if (customer.referredBy && customer.referredBy !== customerId && !rewardedMap[refKey]) {
+            const refBal = updatedBalancesForBiz[customer.referredBy] ?? EMPTY_BALANCE;
+            const refRes = addStamp(refBal, goal, now, { count: referralBonus });
+            if (refRes.ok) {
+              updatedBalancesForBiz = {
+                ...updatedBalancesForBiz,
+                [customer.referredBy]: refRes.balance,
+              };
+              rewardedMap[refKey] = true;
+              localStorage.setItem(REFERRAL_REWARDED_KEY, JSON.stringify(rewardedMap));
+              referralAwardedTo = customer.referredBy;
+              supabase
+                .from("balances")
+                .upsert({
+                  id: `${s.bizId}:${customer.referredBy}`,
+                  biz_id: s.bizId,
+                  customer_id: customer.referredBy,
+                  stamps: refRes.balance.stamps,
+                  redeemed: refRes.balance.redeemed,
+                  last_visit: refRes.balance.lastVisit,
+                  last_stamp_at: refRes.balance.lastStampAt,
+                })
+                .then(() => {});
+            }
+          }
+        } catch {}
+      }
+
       const next: State = {
         ...s,
         balances: {
           ...s.balances,
-          [s.bizId]: { ...(s.balances[s.bizId] || {}), [customerId]: res.balance },
+          [s.bizId]: updatedBalancesForBiz,
         },
         txns: {
           ...s.txns,
-          [s.bizId]: pushTxn(s, { customerId, kind: "stamp", source, stampedBy: cashierName }, now),
+          [s.bizId]: newTxns,
         },
         txCounts: {
           ...s.txCounts,
@@ -798,7 +939,7 @@ export function VolumProvider({ children }: { children: ReactNode }) {
             bizId: s.bizId,
             customerId,
             balance: res.balance,
-            txn: next.txns[s.bizId]?.[0],
+            txn: createdTxn,
           });
           channel.close();
         } catch {}
@@ -820,24 +961,81 @@ export function VolumProvider({ children }: { children: ReactNode }) {
             })
             .then(() => {});
 
-          const txnItem = next.txns[s.bizId]?.[0];
-          if (txnItem) {
+          // Actualizar tier VIP calculado automáticamente
+          const computedTier = computeCustomerTier(res.balance);
+          supabase
+            .from("customers")
+            .update({ tier: computedTier })
+            .eq("id", customerId)
+            .then(() => {});
+
+          if (createdTxn) {
             supabase
               .from("transactions")
               .upsert({
-                id: txnItem.id,
+                id: createdTxn.id,
                 biz_id: s.bizId,
                 customer_id: customerId,
                 kind: "stamp",
                 source,
                 cashier: cashierName,
-                at: txnItem.at,
+                at: createdTxn.at,
               })
               .then(() => {});
           }
         } catch {}
       }
+
+      return { ...res, txnId: createdTxn?.id, referralAwardedTo };
     }
+    return res;
+  }, []);
+
+  const undoRecentStamp = useCallback<Ctx["undoRecentStamp"]>((txnId) => {
+    const s = stateRef.current;
+    const list = s.txns[s.bizId] || [];
+    const target = list.find((t) => t.id === txnId && t.kind === "stamp" && !t.voided);
+    if (!target) return { ok: false, reason: "empty" };
+    const b = s.balances[s.bizId]?.[target.customerId] ?? EMPTY_BALANCE;
+    const res = undoStamp(b, target.at, Date.now(), target.count ?? 1);
+    if (!res.ok) return res;
+
+    const prevCounts = s.txCounts[s.bizId] ?? { stamps: 0, redeems: 0 };
+    const next: State = {
+      ...s,
+      balances: {
+        ...s.balances,
+        [s.bizId]: { ...(s.balances[s.bizId] || {}), [target.customerId]: res.balance },
+      },
+      txns: {
+        ...s.txns,
+        [s.bizId]: list.map((t) => (t.id === txnId ? { ...t, voided: true } : t)),
+      },
+      txCounts: {
+        ...s.txCounts,
+        [s.bizId]: { ...prevCounts, stamps: Math.max(0, prevCounts.stamps - 1) },
+      },
+    };
+    stateRef.current = next;
+    setState(next);
+
+    if (typeof window !== "undefined") {
+      try {
+        supabase
+          .from("balances")
+          .upsert({
+            id: `${s.bizId}:${target.customerId}`,
+            biz_id: s.bizId,
+            customer_id: target.customerId,
+            stamps: res.balance.stamps,
+            redeemed: res.balance.redeemed,
+            last_visit: res.balance.lastVisit,
+            last_stamp_at: res.balance.lastStampAt,
+          })
+          .then(() => {});
+      } catch {}
+    }
+
     return res;
   }, []);
 
@@ -1308,6 +1506,10 @@ export function VolumProvider({ children }: { children: ReactNode }) {
         city: input.city,
         about: `${input.venue} — ${input.category} en ${input.city}.`,
         showWatermark: true,
+        avgTicketMxn: 110,
+        referralBonusStamps: 1,
+        posPairingCode: generatePairingCode(),
+        subscription: createDefaultTrialSubscription(),
         analytics: EMPTY_ANALYTICS,
       };
 
@@ -1324,6 +1526,10 @@ export function VolumProvider({ children }: { children: ReactNode }) {
           logo_url: packPublicRules(finalRules),
         });
       } catch {}
+
+      saveBranches(cleanEmail, [
+        { bizId: slug, venue: input.venue, city: input.city, category: input.category },
+      ]);
 
       setState((s) => ({
         ...s,
@@ -1346,6 +1552,103 @@ export function VolumProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const [branches, setBranches] = useState<BranchSummary[]>([]);
+
+  useEffect(() => {
+    if (!user) {
+      setBranches([]);
+      return;
+    }
+    const existing = loadBranches(user.email);
+    const hasPrimary = existing.some((b) => b.bizId === user.bizId);
+    const merged = hasPrimary
+      ? existing
+      : [{ bizId: user.bizId, venue: user.venueName || "Mi Negocio" }, ...existing];
+    setBranches(merged);
+    if (!hasPrimary) saveBranches(user.email, merged);
+  }, [user]);
+
+  const createBranch = useCallback<Ctx["createBranch"]>(
+    async (input) => {
+      const baseSlug =
+        input.venue
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/(^-|-$)/g, "") || `suc-${Date.now()}`;
+      const newBizId = `${baseSlug}-${Math.random().toString(36).slice(2, 6)}` as BizId;
+      const activeSub = stateRef.current.rules[stateRef.current.bizId]?.subscription;
+      const newRules: Rules = {
+        venue: input.venue.trim(),
+        goal: input.goal,
+        unit: input.unit,
+        unitPlural: input.unitPlural,
+        reward: input.reward,
+        placeId: input.placeId?.trim() || "",
+        welcomeStamps: 1,
+        city: input.city,
+        about:
+          input.about?.trim() ||
+          `${input.venue.trim()} — ${input.category} en ${input.city}. Programa oficial de lealtad digital.`,
+        showWatermark: true,
+        avgTicketMxn: 110,
+        referralBonusStamps: 1,
+        posPairingCode: generatePairingCode(),
+        subscription: activeSub ?? createDefaultTrialSubscription(),
+        analytics: EMPTY_ANALYTICS,
+      };
+
+      try {
+        await supabase.from("businesses").upsert({
+          id: newBizId,
+          venue: newRules.venue,
+          category: input.category,
+          goal: newRules.goal,
+          unit: newRules.unit,
+          unit_plural: newRules.unitPlural,
+          reward: newRules.reward,
+          place_id: newRules.placeId || null,
+          logo_url: packPublicRules(newRules),
+        });
+      } catch {}
+
+      setState((s) => ({
+        ...s,
+        bizId: newBizId,
+        rules: { ...s.rules, [newBizId]: newRules },
+        balances: { ...s.balances, [newBizId]: {} },
+        txns: { ...s.txns, [newBizId]: [] },
+        txCounts: { ...s.txCounts, [newBizId]: { stamps: 0, redeems: 0 } },
+      }));
+
+      if (user) {
+        const nextBranches: BranchSummary[] = [
+          ...loadBranches(user.email).filter((b) => b.bizId !== newBizId),
+          { bizId: newBizId, venue: newRules.venue, city: input.city, category: input.category },
+        ];
+        saveBranches(user.email, nextBranches);
+        setBranches(nextBranches);
+      }
+
+      return { ok: true, bizId: newBizId, venue: newRules.venue };
+    },
+    [user],
+  );
+
+  const updateSubscription = useCallback(
+    (sub: SubscriptionState) => {
+      updateRules({ subscription: sub });
+    },
+    [updateRules],
+  );
+
+  const ensurePosPairingCode = useCallback(() => {
+    const existing = stateRef.current.rules[stateRef.current.bizId]?.posPairingCode;
+    if (existing) return existing;
+    const code = generatePairingCode();
+    updateRules({ posPairingCode: code });
+    return code;
+  }, [updateRules]);
+
   const currentRules: Rules = state.rules[state.bizId] ?? {
     venue: user?.venueName || "Mi Negocio",
     goal: 8,
@@ -1355,10 +1658,17 @@ export function VolumProvider({ children }: { children: ReactNode }) {
     placeId: "",
   };
 
+  const currentSubscription = useMemo<SubscriptionState>(
+    () => currentRules.subscription ?? createDefaultTrialSubscription(),
+    [currentRules.subscription],
+  );
+  const currentPlan = useMemo(() => getEffectivePlan(currentSubscription), [currentSubscription]);
+  const trialDaysLeft = useMemo(() => getTrialDaysLeft(currentSubscription), [currentSubscription]);
+
   const currentBalances = state.balances[state.bizId] ?? {};
   const currentTxns = state.txns[state.bizId] ?? [];
   const currentTxCounts = state.txCounts[state.bizId] ?? {
-    stamps: currentTxns.filter((t) => t.kind === "stamp").length,
+    stamps: currentTxns.filter((t) => t.kind === "stamp" && !t.voided).length,
     redeems: currentTxns.filter((t) => t.kind === "redeem").length,
   };
   const currentAnalytics = currentRules.analytics ?? EMPTY_ANALYTICS;
@@ -1376,7 +1686,14 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       txns: currentTxns,
       txCounts: currentTxCounts,
       analytics: currentAnalytics,
+      subscription: currentSubscription,
+      plan: currentPlan,
+      trialDaysLeft,
+      branches,
       setBiz,
+      createBranch,
+      updateSubscription,
+      ensurePosPairingCode,
       login,
       loginWithGoogle,
       resendVerification,
@@ -1384,6 +1701,7 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       logout,
       registerMerchant,
       stamp,
+      undoRecentStamp,
       grantWelcomeStamps,
       redeemReward,
       updateRules,
@@ -1401,7 +1719,14 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       currentTxns,
       currentTxCounts,
       currentAnalytics,
+      currentSubscription,
+      currentPlan,
+      trialDaysLeft,
+      branches,
       setBiz,
+      createBranch,
+      updateSubscription,
+      ensurePosPairingCode,
       login,
       loginWithGoogle,
       resendVerification,
@@ -1409,6 +1734,7 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       logout,
       registerMerchant,
       stamp,
+      undoRecentStamp,
       grantWelcomeStamps,
       redeemReward,
       updateRules,
@@ -1457,15 +1783,77 @@ export function getStoredCustomerProfile(): Customer | null {
   }
 }
 
-export async function saveCustomerProfile(customer: Customer, bizId?: string): Promise<Customer> {
+export interface SavedWalletCard {
+  bizId: string;
+  venue: string;
+  lastOpenedAt: number;
+}
+
+export function getCustomerWalletCards(): SavedWalletCard[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(WALLET_CARDS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as SavedWalletCard[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordCustomerWalletVisit(bizId: string, venue: string) {
+  if (typeof window === "undefined" || !bizId) return;
+  try {
+    const prev = getCustomerWalletCards().filter((c) => c.bizId !== bizId);
+    const next: SavedWalletCard[] = [{ bizId, venue, lastOpenedAt: Date.now() }, ...prev].slice(
+      0,
+      12,
+    );
+    localStorage.setItem(WALLET_CARDS_KEY, JSON.stringify(next));
+  } catch {}
+}
+
+/** Looks up an existing customer by normalized phone (local cache + Supabase) to prevent duplicates. */
+export async function findCustomerByPhone(phone: string): Promise<Customer | null> {
+  const target = normalizePhone(phone);
+  if (target.length < 8) return null;
+
+  const localMatch = getAllCustomers().find((c) => normalizePhone(c.phone) === target);
+  if (localMatch) return localMatch;
+
+  try {
+    const { data, error } = await supabase
+      .from("customers")
+      .select("*")
+      .ilike("phone", `%${target.slice(-8)}%`)
+      .limit(10);
+    if (!error && data) {
+      const hit = (data as Customer[]).find((c) => normalizePhone(c.phone) === target);
+      if (hit) return hit;
+    }
+  } catch {}
+  return null;
+}
+
+export async function saveCustomerProfile(
+  customer: Customer,
+  bizId?: string,
+  opts?: { persistAsActiveProfile?: boolean; skipBalanceReset?: boolean },
+): Promise<Customer> {
+  const persistActive = opts?.persistAsActiveProfile !== false;
   if (typeof window !== "undefined") {
     try {
-      localStorage.setItem(CUSTOMER_PROFILE_KEY, JSON.stringify(customer));
-      const allCustom: Customer[] = JSON.parse(localStorage.getItem(CUSTOM_CUSTOMERS_KEY) || "[]");
-      if (!allCustom.some((c) => c.id === customer.id)) {
-        allCustom.push(customer);
-        localStorage.setItem(CUSTOM_CUSTOMERS_KEY, JSON.stringify(allCustom));
+      if (persistActive) {
+        localStorage.setItem(CUSTOMER_PROFILE_KEY, JSON.stringify(customer));
       }
+      const allCustom: Customer[] = JSON.parse(localStorage.getItem(CUSTOM_CUSTOMERS_KEY) || "[]");
+      const idx = allCustom.findIndex((c) => c.id === customer.id);
+      if (idx >= 0) {
+        allCustom[idx] = { ...allCustom[idx], ...customer };
+      } else {
+        allCustom.push(customer);
+      }
+      localStorage.setItem(CUSTOM_CUSTOMERS_KEY, JSON.stringify(allCustom));
     } catch {}
   }
 
@@ -1481,18 +1869,21 @@ export async function saveCustomerProfile(customer: Customer, bizId?: string): P
       })
       .then(() => {});
 
-    if (bizId) {
+    if (bizId && !opts?.skipBalanceReset) {
       supabase
         .from("balances")
-        .upsert({
-          id: `${bizId}:${customer.id}`,
-          biz_id: bizId,
-          customer_id: customer.id,
-          stamps: 0,
-          redeemed: 0,
-          last_visit: Date.now(),
-          last_stamp_at: 0,
-        })
+        .upsert(
+          {
+            id: `${bizId}:${customer.id}`,
+            biz_id: bizId,
+            customer_id: customer.id,
+            stamps: 0,
+            redeemed: 0,
+            last_visit: Date.now(),
+            last_stamp_at: 0,
+          },
+          { onConflict: "id", ignoreDuplicates: true },
+        )
         .then(() => {});
     }
   } catch {}
@@ -1575,5 +1966,20 @@ export function getWhatsAppReactivationUrl(params: {
   const url = params.cardUrl || `${origin}/card?src=wa`;
 
   const text = `👋 *¡Hola ${params.customerName}!* Te extrañamos en *${params.venue}*.\n\nTienes *${params.stamps} sellos* acumulados esperando por ti. ¡Visítanos pronto para completar tu tarjeta y llevarte tu *${params.reward}* 🎁!\n\n📲 Consulta tus sellos aquí:\n${url}`;
+  return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`;
+}
+
+export function getWhatsAppBirthdayUrl(params: {
+  phone: string;
+  customerName: string;
+  venue: string;
+  reward: string;
+  cardUrl?: string;
+}): string {
+  const cleanPhone = params.phone.replace(/[^0-9]/g, "");
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://stamply.app";
+  const url = params.cardUrl || `${origin}/card?src=wa`;
+
+  const text = `🎂 *¡Feliz cumpleaños, ${params.customerName}!* En *${params.venue}* queremos celebrarte.\n\nVen esta semana, presenta tu tarjeta digital y llévate un detalle especial de cumpleaños (camino a tu *${params.reward}*) 🎉.\n\n📲 Abre tu tarjeta:\n${url}`;
   return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`;
 }

@@ -23,25 +23,77 @@ export const Route = createFileRoute("/admin/nuevo-negocio")({
   head: () => ({
     meta: [
       { title: "Registrar Nuevo Negocio — Stamply" },
-      { name: "description", content: "Crea un nuevo programa de lealtad digital para tu negocio en 60 segundos." },
+      {
+        name: "description",
+        content: "Crea un nuevo programa de lealtad digital para tu negocio en 60 segundos.",
+      },
     ],
   }),
   component: NuevoNegocioPage,
 });
 
 const CATEGORIES = [
-  { id: "coffee", label: "Cafetería & Panadería", icon: Coffee, unit: "Consumo", unitPlural: "Consumos", reward: "1 Café de la Casa Gratis" },
-  { id: "barber", label: "Barbería & Estilo", icon: Scissors, unit: "Corte", unitPlural: "Cortes", reward: "1 Afeitado con Toalla Caliente" },
-  { id: "restaurant", label: "Restaurante / Tacos", icon: UtensilsCrossed, unit: "Visita", unitPlural: "Visitas", reward: "1 Postre o Entrada de Cortesía" },
-  { id: "gym", label: "Fitness & Gimnasio", icon: Dumbbell, unit: "Clase", unitPlural: "Clases", reward: "1 Shake de Proteína Pro" },
-  { id: "spa", label: "Spa & Cosmetología", icon: Flower2, unit: "Sesión", unitPlural: "Sesiones", reward: "1 Masaje Facial de 30 min" },
-  { id: "retail", label: "Boutique & Tienda", icon: ShoppingBag, unit: "Compra", unitPlural: "Compras", reward: "Cupón de $300 MXN en Tienda" },
-  { id: "vet", label: "Veterinaria & Pet Care", icon: PawPrint, unit: "Baño", unitPlural: "Baños", reward: "1 Spa Canino & Desparasitación" },
+  {
+    id: "coffee",
+    label: "Cafetería & Panadería",
+    icon: Coffee,
+    unit: "Consumo",
+    unitPlural: "Consumos",
+    reward: "1 Café de la Casa Gratis",
+  },
+  {
+    id: "barber",
+    label: "Barbería & Estilo",
+    icon: Scissors,
+    unit: "Corte",
+    unitPlural: "Cortes",
+    reward: "1 Afeitado con Toalla Caliente",
+  },
+  {
+    id: "restaurant",
+    label: "Restaurante / Tacos",
+    icon: UtensilsCrossed,
+    unit: "Visita",
+    unitPlural: "Visitas",
+    reward: "1 Postre o Entrada de Cortesía",
+  },
+  {
+    id: "gym",
+    label: "Fitness & Gimnasio",
+    icon: Dumbbell,
+    unit: "Clase",
+    unitPlural: "Clases",
+    reward: "1 Shake de Proteína Pro",
+  },
+  {
+    id: "spa",
+    label: "Spa & Cosmetología",
+    icon: Flower2,
+    unit: "Sesión",
+    unitPlural: "Sesiones",
+    reward: "1 Masaje Facial de 30 min",
+  },
+  {
+    id: "retail",
+    label: "Boutique & Tienda",
+    icon: ShoppingBag,
+    unit: "Compra",
+    unitPlural: "Compras",
+    reward: "Cupón de $300 MXN en Tienda",
+  },
+  {
+    id: "vet",
+    label: "Veterinaria & Pet Care",
+    icon: PawPrint,
+    unit: "Baño",
+    unitPlural: "Baños",
+    reward: "1 Spa Canino & Desparasitación",
+  },
 ];
 
 function NuevoNegocioPage() {
   const navigate = useNavigate();
-  const { setBiz, updateRules } = useVolum();
+  const { createBranch } = useVolum();
 
   const [selectedCat, setSelectedCat] = useState(CATEGORIES[0]);
   const [venue, setVenue] = useState("");
@@ -68,31 +120,21 @@ function NuevoNegocioPage() {
 
     setIsSubmitting(true);
     try {
-      const res = await fetch("/api/admin/create-biz", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          venue: venue.trim(),
-          category: selectedCat.label,
-          city,
-          unit,
-          unitPlural,
-          reward,
-          goal,
-          placeId: placeId.trim() || undefined,
-        }),
+      const res = await createBranch({
+        venue: venue.trim(),
+        category: selectedCat.label,
+        city,
+        about: about.trim(),
+        unit,
+        unitPlural,
+        reward,
+        goal,
+        placeId: placeId.trim() || undefined,
       });
 
-      const data = await res.json();
-      if (data?.ok && data.business) {
+      if (res.ok && res.bizId && res.venue) {
         confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
-        setCreatedBiz({ bizId: data.business.bizId, venue: data.business.rules.venue });
-        // Cambiar comercio activo en el frontend
-        setBiz(data.business.bizId as any);
-        const defaultAbout =
-          about.trim() ||
-          `${venue.trim()} — ${selectedCat.label} en ${city}. Programa oficial de lealtad digital.`;
-        updateRules({ about: defaultAbout, city });
+        setCreatedBiz({ bizId: res.bizId, venue: res.venue });
       }
     } catch (err) {
       console.error(err);
@@ -114,7 +156,8 @@ function NuevoNegocioPage() {
           </span>
         </div>
         <p className="text-sm text-muted-foreground mt-1">
-          Configura un nuevo programa de fidelización digital. Se generará automáticamente tu tarjeta PWA, terminal POS y kit de mostrador.
+          Configura un nuevo programa de fidelización digital. Se generará automáticamente tu
+          tarjeta PWA, terminal POS y kit de mostrador.
         </p>
       </div>
 
@@ -129,7 +172,8 @@ function NuevoNegocioPage() {
               ¡{createdBiz.venue} fue creado con éxito! 🎉
             </h2>
             <p className="text-sm text-muted-foreground mt-1 max-w-md mx-auto">
-              Tu programa de lealtad ya está activo en la base de datos y listo para que tus clientes comiencen a acumular sellos.
+              Tu programa de lealtad ya está activo en la base de datos y listo para que tus
+              clientes comiencen a acumular sellos.
             </p>
           </div>
 
@@ -186,7 +230,9 @@ function NuevoNegocioPage() {
                       }`}
                     >
                       <CatIcon className="size-5 mb-2 text-brand" />
-                      <span className="text-xs leading-tight block font-medium">{cat.label.split(" ")[0]}</span>
+                      <span className="text-xs leading-tight block font-medium">
+                        {cat.label.split(" ")[0]}
+                      </span>
                     </button>
                   );
                 })}
@@ -276,7 +322,9 @@ function NuevoNegocioPage() {
               </div>
 
               <div className="space-y-1 pt-1">
-                <span className="text-xs text-muted-foreground">Premio al completar los {goal} sellos *</span>
+                <span className="text-xs text-muted-foreground">
+                  Premio al completar los {goal} sellos *
+                </span>
                 <input
                   type="text"
                   required
@@ -288,7 +336,9 @@ function NuevoNegocioPage() {
               </div>
 
               <div className="space-y-1 pt-1">
-                <span className="text-xs text-muted-foreground">Acerca de tu negocio (aparece al girar la tarjeta 3D)</span>
+                <span className="text-xs text-muted-foreground">
+                  Acerca de tu negocio (aparece al girar la tarjeta 3D)
+                </span>
                 <textarea
                   rows={2}
                   value={about}
@@ -299,7 +349,9 @@ function NuevoNegocioPage() {
               </div>
 
               <div className="space-y-1 pt-1">
-                <span className="text-xs text-muted-foreground">Google Maps Place ID (Opcional para Reseñas)</span>
+                <span className="text-xs text-muted-foreground">
+                  Google Maps Place ID (Opcional para Reseñas)
+                </span>
                 <input
                   type="text"
                   value={placeId}
@@ -340,8 +392,12 @@ function NuevoNegocioPage() {
               </div>
 
               <div className="p-3 bg-graphite rounded-xl border border-hairline text-xs space-y-1">
-                <span className="text-[10px] text-muted-foreground uppercase font-mono block">Premio al completar {goal} {unitPlural}:</span>
-                <span className="font-bold text-amber-600 dark:text-amber-400 block">{reward || "Premio de cortesía"}</span>
+                <span className="text-[10px] text-muted-foreground uppercase font-mono block">
+                  Premio al completar {goal} {unitPlural}:
+                </span>
+                <span className="font-bold text-amber-600 dark:text-amber-400 block">
+                  {reward || "Premio de cortesía"}
+                </span>
               </div>
 
               <div className="grid grid-cols-4 gap-1.5 pt-1">

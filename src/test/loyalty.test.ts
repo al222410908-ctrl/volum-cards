@@ -1,13 +1,23 @@
 import { describe, expect, it } from "vitest";
 
+import {
+  createDefaultTrialSubscription,
+  getEffectivePlan,
+  isPassLimitReached,
+} from "@/lib/billing";
 import { STAMP_GOAL_OPTIONS } from "@/lib/businesses";
 import {
+  UNDO_WINDOW_MS,
   addStamp,
+  calculateRoiEstimate,
   clampToGoal,
+  computeCustomerTier,
   cooldownLeft,
   createWelcomeBalance,
   isDoubleStampDay,
+  normalizePhone,
   redeem,
+  undoStamp,
   type Balance,
 } from "@/lib/loyalty";
 import { TOTP_WINDOW_S, totpCode, totpSecondsLeft, verifyTotpCode } from "@/lib/totp";
@@ -92,5 +102,37 @@ describe("loyalty rules", () => {
     expect(verifyTotpCode(serial, code, now + TOTP_WINDOW_S * 2 * 1000)).toBe(false);
     expect(verifyTotpCode("ST-VET-0017", code, now)).toBe(false);
     expect(verifyTotpCode(serial, "000000", now)).toBe(code === "000000");
+  });
+
+  it("computes VIP tiers, normalizes phones, reverts stamps within 60s and estimates ROI", () => {
+    expect(computeCustomerTier({ stamps: 1, redeemed: 0 })).toBe("Bronze");
+    expect(computeCustomerTier({ stamps: 3, redeemed: 0 })).toBe("Silver");
+    expect(computeCustomerTier({ stamps: 0, redeemed: 3 })).toBe("Gold VIP");
+
+    expect(normalizePhone("+52 81 1234-5678")).toBe("8112345678");
+    expect(normalizePhone("55 9034 6612")).toBe("5590346612");
+
+    const now = 2_000_000;
+    const reverted = undoStamp(b(4, now - 5_000), now - 5_000, now, 2);
+    expect(reverted.ok).toBe(true);
+    if (reverted.ok) {
+      expect(reverted.balance.stamps).toBe(2);
+      expect(reverted.removed).toBe(2);
+    }
+    expect(undoStamp(b(4, now - UNDO_WINDOW_MS - 1), now - UNDO_WINDOW_MS - 1, now, 1)).toEqual({
+      ok: false,
+      reason: "expired",
+    });
+
+    const roi = calculateRoiEstimate({ stampsCount: 30, avgTicketMxn: 120, planCostMxn: 349 });
+    expect(roi.estimatedRevenueMxn).toBe(3600);
+    expect(roi.roiMultiple).toBe(10.3);
+
+    const trial = createDefaultTrialSubscription(now);
+    expect(getEffectivePlan(trial, now).id).toBe("pro");
+    expect(isPassLimitReached(trial, 200, now)).toBe(false);
+    // Expired trial falls back to free 50-pass limit
+    expect(getEffectivePlan(trial, now + 20 * 86_400_000).id).toBe("free");
+    expect(isPassLimitReached(trial, 50, now + 20 * 86_400_000)).toBe(true);
   });
 });

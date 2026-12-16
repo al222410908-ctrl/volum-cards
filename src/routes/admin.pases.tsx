@@ -1,16 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { MessageCircle, Plus, Search, Sparkles, UserX } from "lucide-react";
+import { Cake, Download, MessageCircle, Plus, Search, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { PageHead } from "@/components/volum/admin-bits";
 import { useNow } from "@/hooks/use-now";
-import { isComplete } from "@/lib/loyalty";
+import { computeCustomerTier, isComplete } from "@/lib/loyalty";
 import { sfx } from "@/lib/sound";
 import { supabase } from "@/lib/supabase";
 import {
   ago,
   getAllCustomers,
+  getWhatsAppBirthdayUrl,
   getWhatsAppLoyaltyUrl,
   getWhatsAppReactivationUrl,
   passSerial,
@@ -36,15 +38,16 @@ export const Route = createFileRoute("/admin/pases")({
   component: Passes,
 });
 
-type FilterType = "all" | "ready" | "inactive";
+type FilterType = "all" | "ready" | "inactive" | "birthday";
 
 function Passes() {
-  const { rules, balances = {}, balanceOf, bizId, stamp } = useVolum();
+  const { rules, balances = {}, balanceOf, bizId, stamp, plan } = useVolum();
   const now = useNow(30_000);
   const [q, setQ] = useState("");
   const [flash, setFlash] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterType>("all");
   const [supabaseCustomers, setSupabaseCustomers] = useState<Customer[]>([]);
+  const currentMonthStr = String(new Date().getMonth() + 1).padStart(2, "0");
 
   const tenantCustomerIdsKey = useMemo(() => Object.keys(balances).sort().join(","), [balances]);
 
@@ -100,10 +103,56 @@ function Passes() {
         const diffDays = now ? (now - b.lastVisit) / (1000 * 60 * 60 * 24) : 0;
         return diffDays > 14;
       });
+    } else if (filter === "birthday") {
+      list = list.filter((c) => c.birthday?.startsWith(`${currentMonthStr}-`));
     }
 
     return list;
-  }, [allAvailableCustomers, q, filter, balanceOf, goal, now]);
+  }, [allAvailableCustomers, q, filter, balanceOf, goal, now, currentMonthStr]);
+
+  const handleExportCsv = () => {
+    if (!plan.canExportCsv) {
+      toast.error("Función de Plan Emprendedor Pro", {
+        description: "Activa tu plan Pro o Growth en Plan y Cobros para exportar tu base en CSV.",
+      });
+      return;
+    }
+    const headers = [
+      "Serial",
+      "Nombre",
+      "Telefono",
+      "Nivel",
+      "Cumpleanos",
+      "Sellos",
+      "Meta",
+      "Canjes",
+    ];
+    const csvRows = [
+      headers.join(","),
+      ...rows.map((c) => {
+        const b = balanceOf(c.id);
+        const tier = computeCustomerTier(b);
+        return [
+          passSerial(bizId, c.id),
+          `"${(c.name || "").replace(/"/g, '""')}"`,
+          `"${(c.phone || "").replace(/"/g, '""')}"`,
+          tier,
+          c.birthday || "",
+          b.stamps,
+          goal,
+          b.redeemed,
+        ].join(",");
+      }),
+    ];
+    const blob = new Blob(["\uFEFF" + csvRows.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `clientes-${bizId}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success(`Exportados ${rows.length} clientes a CSV`);
+  };
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -111,15 +160,26 @@ function Passes() {
         kicker={`${venue} · ${allAvailableCustomers.length} pases registrados`}
         title="Clientes & Pases de Lealtad"
         aside={
-          <div className="relative w-full sm:w-64">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Buscar por nombre o teléfono"
-              aria-label="Buscar cliente"
-              className="h-10 w-full rounded-lg border border-hairline bg-obsidian pl-9 pr-3 text-sm outline-none placeholder:text-muted-foreground focus:border-foreground/30"
-            />
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div className="relative flex-1 sm:w-60">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Buscar por nombre o teléfono"
+                aria-label="Buscar cliente"
+                className="h-10 w-full rounded-lg border border-hairline bg-obsidian pl-9 pr-3 text-sm outline-none placeholder:text-muted-foreground focus:border-foreground/30"
+              />
+            </div>
+            <Button
+              type="button"
+              variant="hairline"
+              size="default"
+              onClick={handleExportCsv}
+              className="h-10 text-xs gap-1.5"
+            >
+              <Download className="size-3.5" /> CSV
+            </Button>
           </div>
         }
       />
@@ -163,6 +223,19 @@ function Passes() {
           <MessageCircle className="size-3.5 text-emerald-500" />
           <span>Campaña Reactivación WhatsApp (+14d)</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setFilter("birthday")}
+          className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all ${
+            filter === "birthday"
+              ? "border-pink-500 bg-pink-500/20 text-pink-400 font-bold shadow-sm"
+              : "border-hairline bg-graphite text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Cake className="size-3.5 text-pink-500" />
+          <span>Cumpleañeros del mes</span>
+        </button>
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-hairline bg-surface">
@@ -183,27 +256,37 @@ function Passes() {
               const full = isComplete(b.stamps, goal);
               const isFlashing = flash === c.id;
               const isInactive = now ? (now - b.lastVisit) / (1000 * 60 * 60 * 24) > 14 : false;
+              const isBirthdayMonth = Boolean(c.birthday?.startsWith(`${currentMonthStr}-`));
+              const computedTier = computeCustomerTier(b);
 
-              // Generar URL de WhatsApp según si es reactivación o seguimiento normal
-              const waUrl = isInactive
-                ? getWhatsAppReactivationUrl({
-                    phone: c.phone,
-                    customerName: c.name,
-                    venue,
-                    stamps: b.stamps,
-                    goal,
-                    reward,
-                    unitPlural,
-                  })
-                : getWhatsAppLoyaltyUrl({
-                    phone: c.phone,
-                    customerName: c.name,
-                    venue,
-                    stamps: b.stamps,
-                    goal,
-                    reward,
-                    unitPlural,
-                  });
+              // Generar URL de WhatsApp según cumpleaños, reactivación o seguimiento normal
+              const waUrl =
+                filter === "birthday" || isBirthdayMonth
+                  ? getWhatsAppBirthdayUrl({
+                      phone: c.phone,
+                      customerName: c.name,
+                      venue,
+                      reward,
+                    })
+                  : isInactive
+                    ? getWhatsAppReactivationUrl({
+                        phone: c.phone,
+                        customerName: c.name,
+                        venue,
+                        stamps: b.stamps,
+                        goal,
+                        reward,
+                        unitPlural,
+                      })
+                    : getWhatsAppLoyaltyUrl({
+                        phone: c.phone,
+                        customerName: c.name,
+                        venue,
+                        stamps: b.stamps,
+                        goal,
+                        reward,
+                        unitPlural,
+                      });
 
               return (
                 <tr
@@ -218,7 +301,12 @@ function Passes() {
                     <div className="label-mono flex items-center gap-1.5">
                       <span>{passSerial(bizId, c.id)}</span>
                       <span>•</span>
-                      <span className="text-muted-foreground">{c.tier}</span>
+                      <span className="text-muted-foreground">{computedTier}</span>
+                      {isBirthdayMonth && (
+                        <span className="px-1.5 py-0.2 rounded bg-pink-500/15 text-pink-500 text-[10px] font-mono">
+                          🎂 Cumple {c.birthday}
+                        </span>
+                      )}
                       {isInactive && (
                         <span className="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-500 text-[10px] font-mono">
                           Inactivo

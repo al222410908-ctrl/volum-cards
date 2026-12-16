@@ -320,5 +320,26 @@ describe("Backend API & Persistence Engine", () => {
       expect(body.ok).toBe(true);
       expect(body.txn.stampedBy).toBe("Lucía - Caja 2");
     });
+
+    it("POST /api/billing/checkout should return swappable provider subscription in sandbox mode", async () => {
+      const req = new Request("http://localhost:3000/api/billing/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bizId: "coffee",
+          planId: "pro",
+          interval: "monthly",
+          provider: "mercadopago",
+          email: "juan@cafetueste.com",
+        }),
+      });
+      const res = await handleApiRequest(req);
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.ok).toBe(true);
+      expect(body.mode).toBe("sandbox_activated");
+      expect(body.provider).toBe("mercadopago");
+      expect(body.subscription.planId).toBe("pro");
+    });
   });
 });

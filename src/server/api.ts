@@ -1,3 +1,10 @@
+import {
+  PLANS,
+  type BillingInterval,
+  type BillingProviderId,
+  type PlanId,
+  type SubscriptionState,
+} from "../lib/billing";
 import { type BizId, type StampGoal } from "../lib/businesses";
 import { type TxnSource } from "../lib/store";
 import { db, verifySessionToken, type SessionClaims } from "./db";
@@ -354,6 +361,157 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       { ok: true, googleWalletPayload, saveUrl: `https://pay.google.com/gp/v/save/${customerId}` },
       { headers: corsHeaders },
     );
+  }
+
+  // 7b. POST /api/billing/checkout (Adaptador intercambiable: Stripe, Mercado Pago, Conekta o pasarela propia)
+  if (path === "/api/billing/checkout" && method === "POST") {
+    try {
+      const body = (await request.json()) as {
+        bizId: string;
+        planId: PlanId;
+        interval?: BillingInterval;
+        provider?: BillingProviderId;
+        email?: string;
+      };
+
+      const plan = PLANS[body.planId];
+      if (!body.bizId || !plan) {
+        return Response.json(
+          { ok: false, error: "Plan o comercio inválido" },
+          { status: 400, headers: corsHeaders },
+        );
+      }
+
+      const interval: BillingInterval = body.interval === "annual" ? "annual" : "monthly";
+      const provider: BillingProviderId =
+        body.provider ?? (process.env.BILLING_PROVIDER as BillingProviderId) ?? "stripe";
+      const amountMxn = interval === "annual" ? plan.priceAnnualMxn : plan.priceMonthlyMxn;
+      const appUrl = process.env.APP_URL || `${url.protocol}//${url.host}`;
+
+      // 1. Pasarela Stripe en vivo si STRIPE_SECRET_KEY está configurada
+      if (provider === "stripe" && process.env.STRIPE_SECRET_KEY && amountMxn > 0) {
+        const stripeParams = new URLSearchParams({
+          mode: "subscription",
+          success_url: `${appUrl}/admin/plan?checkout=success&plan=${plan.id}&interval=${interval}`,
+          cancel_url: `${appUrl}/admin/plan?checkout=canceled`,
+          "line_items[0][quantity]": "1",
+          "line_items[0][price_data][currency]": "mxn",
+          "line_items[0][price_data][unit_amount]": String(amountMxn * 100),
+          "line_items[0][price_data][product_data][name]": `Stamply ${plan.name}`,
+          "line_items[0][price_data][recurring][interval]":
+            interval === "annual" ? "year" : "month",
+          "metadata[bizId]": body.bizId,
+          "metadata[planId]": plan.id,
+        });
+        if (body.email) stripeParams.set("customer_email", body.email);
+
+        const stripeRes = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}`,
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body: stripeParams.toString(),
+        });
+        const stripeJson = (await stripeRes.json()) as {
+          url?: string;
+          error?: { message?: string };
+        };
+        if (stripeRes.ok && stripeJson.url) {
+          return Response.json(
+            { ok: true, mode: "live_redirect", provider: "stripe", checkoutUrl: stripeJson.url },
+            { headers: corsHeaders },
+          );
+        }
+        return Response.json(
+          { ok: false, error: stripeJson.error?.message || "No se pudo iniciar sesión en Stripe" },
+          { status: 502, headers: corsHeaders },
+        );
+      }
+
+      // 2. Pasarela Mercado Pago en vivo si MP_ACCESS_TOKEN está configurada
+      if (provider === "mercadopago" && process.env.MP_ACCESS_TOKEN && amountMxn > 0) {
+        const mpRes = await fetch("https://api.mercadopago.com/checkout/preferences", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${process.env.MP_ACCESS_TOKEN}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            items: [
+              {
+                title: `Stamply ${plan.name} (${interval === "annual" ? "Anual" : "Mensual"})`,
+                quantity: 1,
+                currency_id: "MXN",
+                unit_price: amountMxn,
+              },
+            ],
+            payer: body.email ? { email: body.email } : undefined,
+            external_reference: `${body.bizId}:${plan.id}:${interval}`,
+            back_urls: {
+              success: `${appUrl}/admin/plan?checkout=success&plan=${plan.id}&interval=${interval}`,
+              failure: `${appUrl}/admin/plan?checkout=canceled`,
+              pending: `${appUrl}/admin/plan?checkout=pending`,
+            },
+            auto_return: "approved",
+          }),
+        });
+        const mpJson = (await mpRes.json()) as { init_point?: string; message?: string };
+        if (mpRes.ok && mpJson.init_point) {
+          return Response.json(
+            {
+              ok: true,
+              mode: "live_redirect",
+              provider: "mercadopago",
+              checkoutUrl: mpJson.init_point,
+            },
+            { headers: corsHeaders },
+          );
+        }
+        return Response.json(
+          { ok: false, error: mpJson.message || "No se pudo iniciar checkout en Mercado Pago" },
+          { status: 502, headers: corsHeaders },
+        );
+      }
+
+      // 3. Pasarela propia / enlace externo
+      if (provider === "custom" && process.env.CUSTOM_CHECKOUT_URL && amountMxn > 0) {
+        const customUrl = new URL(process.env.CUSTOM_CHECKOUT_URL);
+        customUrl.searchParams.set("bizId", body.bizId);
+        customUrl.searchParams.set("planId", plan.id);
+        customUrl.searchParams.set("interval", interval);
+        customUrl.searchParams.set("amount", String(amountMxn));
+        return Response.json(
+          {
+            ok: true,
+            mode: "live_redirect",
+            provider: "custom",
+            checkoutUrl: customUrl.toString(),
+          },
+          { headers: corsHeaders },
+        );
+      }
+
+      // 4. Modo sandbox / prueba inmediata cuando aún no hay llaves productivas cargadas
+      const now = Date.now();
+      const periodDays = interval === "annual" ? 365 : 30;
+      const subscription: SubscriptionState = {
+        planId: plan.id,
+        interval,
+        status: "active",
+        provider,
+        currentPeriodEnd: now + periodDays * 86_400_000,
+      };
+      return Response.json(
+        { ok: true, mode: "sandbox_activated", provider, subscription },
+        { headers: corsHeaders },
+      );
+    } catch {
+      return Response.json(
+        { ok: false, error: "Error procesando solicitud de suscripción" },
+        { status: 400, headers: corsHeaders },
+      );
+    }
   }
 
   // 8. GET /api/events (Server-Sent Events para sincronización en tiempo real)

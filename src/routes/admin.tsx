@@ -1,9 +1,12 @@
 import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router";
 import {
   BarChart3,
+  Building2,
   CreditCard,
+  Crown,
   Home,
   LogOut,
+  Plus,
   Printer,
   ScanLine,
   SlidersHorizontal,
@@ -21,9 +24,15 @@ export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [
       { title: "Panel de administración — Stamply" },
-      { name: "description", content: "Métricas, clientes, pases y reglas de tu programa de lealtad." },
+      {
+        name: "description",
+        content: "Métricas, clientes, pases y reglas de tu programa de lealtad.",
+      },
       { property: "og:title", content: "Panel de administración — Stamply" },
-      { property: "og:description", content: "Controla pases activos, sellos, canjes y reseñas de Google." },
+      {
+        property: "og:description",
+        content: "Controla pases activos, sellos, canjes y reseñas de Google.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -45,10 +54,22 @@ const NAV: NavItem[] = [
   { to: "/admin/reglas", label: "Reglas y Negocio", icon: SlidersHorizontal },
   { to: "/admin/analitica", label: "Analítica", icon: BarChart3 },
   { to: "/admin/kit", label: "Kit Mostrador", icon: Printer },
+  { to: "/admin/plan", label: "Plan y Cobros", icon: Crown },
 ];
 
 function AdminLayout() {
-  const { user, preset, logout, ready } = useVolum();
+  const {
+    user,
+    bizId,
+    preset,
+    logout,
+    ready,
+    plan,
+    subscription,
+    trialDaysLeft,
+    branches,
+    setBiz,
+  } = useVolum();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -85,15 +106,23 @@ function AdminLayout() {
                 <PresetIcon className="size-4" />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-xs font-semibold text-foreground">{preset?.venue || "Mi Negocio"}</div>
-                <div className="truncate text-[11px] text-muted-foreground">{preset?.category || "Comercio Local"}</div>
+                <div className="truncate text-xs font-semibold text-foreground">
+                  {preset?.venue || "Mi Negocio"}
+                </div>
+                <div className="truncate text-[11px] text-muted-foreground">
+                  {preset?.category || "Comercio Local"}
+                </div>
               </div>
             </div>
 
             <div className="pt-2 border-t border-hairline flex items-center justify-between">
               <div className="min-w-0 pr-1">
-                <div className="text-[11px] font-medium text-foreground truncate">{user?.name || "Propietario"}</div>
-                <div className="text-[9.5px] font-mono text-muted-foreground truncate">{user?.email || "Cuenta Activa"}</div>
+                <div className="text-[11px] font-medium text-foreground truncate">
+                  {user?.name || "Propietario"}
+                </div>
+                <div className="text-[9.5px] font-mono text-muted-foreground truncate">
+                  {user?.email || "Cuenta Activa"}
+                </div>
               </div>
               <div className="flex items-center gap-1 shrink-0">
                 <ThemeToggle />
@@ -113,7 +142,40 @@ function AdminLayout() {
           </div>
         </div>
 
-        <nav className="mt-5 grid gap-0.5 px-3">
+        {/* Multi-sucursal switcher (si tiene varias sucursales o plan Growth/Agency) */}
+        {(branches.length > 1 || plan.hasMultiBranch) && (
+          <div className="px-3 mt-2">
+            <div className="rounded-xl border border-hairline bg-obsidian/60 p-2 space-y-1.5">
+              <div className="flex items-center justify-between px-1">
+                <span className="label-mono !text-[9.5px] flex items-center gap-1">
+                  <Building2 className="size-3 text-brand" /> Sucursales ({branches.length})
+                </span>
+                <Link
+                  to="/admin/nuevo-negocio"
+                  className="text-[10px] font-mono text-brand hover:underline inline-flex items-center gap-0.5"
+                >
+                  <Plus className="size-3" /> Nueva
+                </Link>
+              </div>
+              {branches.length > 1 && (
+                <select
+                  aria-label="Cambiar sucursal"
+                  value={bizId}
+                  onChange={(e) => setBiz(e.target.value)}
+                  className="h-8 w-full rounded-lg border border-hairline bg-card px-2 text-xs text-foreground outline-none focus:border-brand"
+                >
+                  {branches.map((br) => (
+                    <option key={br.bizId} value={br.bizId}>
+                      {br.venue}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          </div>
+        )}
+
+        <nav className="mt-4 grid gap-0.5 px-3">
           {NAV.map((n) => (
             <Link
               key={`${n.to}-${n.label}`}
@@ -130,10 +192,22 @@ function AdminLayout() {
         </nav>
 
         <div className="mt-auto p-3">
-          <div className="label-mono px-1 flex items-center justify-between text-[10px]">
-            <span>Plan Pro Activo</span>
-            <span className="text-emerald-500 font-semibold">● En línea</span>
-          </div>
+          <Link
+            to="/admin/plan"
+            className="block rounded-xl border border-hairline bg-card p-2.5 hover:border-brand/50 transition-colors"
+          >
+            <div className="label-mono flex items-center justify-between text-[10px]">
+              <span className="truncate font-semibold text-foreground">{plan.name}</span>
+              <span className="text-emerald-500 font-semibold">● Activo</span>
+            </div>
+            <div className="mt-1 text-[10px] font-mono text-muted-foreground">
+              {subscription.status === "trialing"
+                ? `Prueba: ${trialDaysLeft} día(s) restantes`
+                : plan.maxPasses === null
+                  ? "Pases ilimitados"
+                  : `Tope: ${plan.maxPasses} pases`}
+            </div>
+          </Link>
         </div>
       </aside>
 
@@ -201,7 +275,9 @@ function BottomLink({ item, shortLabel }: { item: NavItem; shortLabel?: string }
       activeProps={{ className: "!text-foreground" }}
     >
       <item.icon className="size-5" />
-      <span className="font-mono text-[9.5px] uppercase tracking-wider">{shortLabel || item.label}</span>
+      <span className="font-mono text-[9.5px] uppercase tracking-wider">
+        {shortLabel || item.label}
+      </span>
     </Link>
   );
 }

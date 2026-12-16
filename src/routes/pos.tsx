@@ -4,19 +4,20 @@ import {
   BatteryFull,
   Camera,
   CameraOff,
-  Check,
+  ClipboardList,
+  Copy,
   Delete,
+  DollarSign,
   Gift,
   Lock,
   MessageCircle,
   Plus,
+  RotateCcw,
   ScanLine,
   Search,
   ShieldAlert,
-  ShieldCheck,
   Store,
-  Unlock,
-  UserCheck,
+  UserPlus,
   Wifi,
   X,
   Zap,
@@ -30,7 +31,14 @@ import { StampGrid } from "@/components/volum/StampGrid";
 import { useNow } from "@/hooks/use-now";
 import { resolveStampIcon } from "@/lib/businesses";
 import { fireRewardConfetti } from "@/lib/confetti";
-import { cooldownLeft, isComplete, isDoubleStampDay, STAMP_COOLDOWN_MS } from "@/lib/loyalty";
+import {
+  computeCustomerTier,
+  cooldownLeft,
+  isComplete,
+  isDoubleStampDay,
+  STAMP_COOLDOWN_MS,
+  UNDO_WINDOW_MS,
+} from "@/lib/loyalty";
 import { sfx } from "@/lib/sound";
 import { ThemeToggle } from "@/lib/theme";
 import { supabase } from "@/lib/supabase";
@@ -38,15 +46,21 @@ import { verifyTotpCode } from "@/lib/totp";
 import {
   ago,
   customerById,
+  findCustomerByPhone,
   getAllCustomers,
   getWhatsAppLoyaltyUrl,
   passSerial,
+  saveCustomerProfile,
   useVolum,
   type Customer,
 } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/pos")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    bizId: typeof search.bizId === "string" ? search.bizId : undefined,
+    pair: typeof search.pair === "string" ? search.pair : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Terminal POS — Stamply" },
@@ -68,6 +82,7 @@ export const Route = createFileRoute("/pos")({
 });
 
 function PosPage() {
+  const { bizId: pairedBizParam, pair: pairParam } = Route.useSearch();
   const {
     user,
     ready,
@@ -77,8 +92,12 @@ function PosPage() {
     balanceOf,
     txns = [],
     bizId,
+    setBiz,
     stamp,
+    undoRecentStamp,
+    grantWelcomeStamps,
     redeemReward,
+    ensurePosPairingCode,
   } = useVolum();
   const navigate = useNavigate();
   const now = useNow(250);
@@ -86,6 +105,44 @@ function PosPage() {
   const [scanning, setScanning] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [impactKey, setImpactKey] = useState(0);
+
+  // Modo terminal aislada de cajero (dispositivo emparejado sin cuenta del dueño)
+  const [isPairedDevice, setIsPairedDevice] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return Boolean(sessionStorage.getItem("stamply:pos_paired_biz"));
+  });
+
+  useEffect(() => {
+    if (pairedBizParam && pairedBizParam !== bizId) {
+      setBiz(pairedBizParam);
+    }
+    if (pairedBizParam && pairParam) {
+      const expected = rules?.posPairingCode;
+      if (!expected || expected.toUpperCase() === pairParam.toUpperCase()) {
+        if (typeof window !== "undefined") {
+          sessionStorage.setItem("stamply:pos_paired_biz", pairedBizParam);
+        }
+        setIsPairedDevice(true);
+      }
+    }
+  }, [pairedBizParam, pairParam, bizId, setBiz, rules?.posPairingCode]);
+
+  const isCashierOnly = !user && isPairedDevice;
+
+  // Control de sellos por ticket, monto opcional, undo y modales de caja
+  const [stampQty, setStampQty] = useState<number>(1);
+  const [ticketInput, setTicketInput] = useState<string>("");
+  const [lastStampedTxn, setLastStampedTxn] = useState<{
+    id: string;
+    at: number;
+    customerName: string;
+    added: number;
+  } | null>(null);
+  const [kioskOpen, setKioskOpen] = useState(false);
+  const [kioskName, setKioskName] = useState("");
+  const [kioskPhone, setKioskPhone] = useState("");
+  const [kioskSaving, setKioskSaving] = useState(false);
+  const [shiftModalOpen, setShiftModalOpen] = useState(false);
 
   // Control de Cajero y PIN Antifraude
   const [activeCashier, setActiveCashier] = useState<string>(() => {
@@ -99,22 +156,22 @@ function PosPage() {
   const [pinError, setPinError] = useState(false);
 
   useEffect(() => {
-    if (ready && !user) {
+    if (ready && !user && !isPairedDevice && !pairParam) {
       navigate({ to: "/login" });
     }
-  }, [ready, user, navigate]);
+  }, [ready, user, isPairedDevice, pairParam, navigate]);
 
   useEffect(() => {
-    if (rules?.requirePinForPos) {
+    if (rules?.requirePinForPos || isCashierOnly) {
       const unlockedCashier =
         typeof window !== "undefined" ? sessionStorage.getItem("stamply:pos_cashier") : null;
-      if (!unlockedCashier) {
+      if (!unlockedCashier && (rules?.staff || []).some((s) => s.active !== false)) {
         setIsLocked(true);
       }
     } else {
       setIsLocked(false);
     }
-  }, [rules?.requirePinForPos]);
+  }, [rules?.requirePinForPos, rules?.staff, isCashierOnly]);
 
   const Icon = preset?.icon || Store;
   const goal = rules?.goal || 8;
@@ -372,16 +429,38 @@ function PosPage() {
       .slice(0, 5);
   }, [query, allAvailableCustomers]);
 
+  const doubleToday = isDoubleStampDay(rules?.doubleStampDays, now ?? Date.now());
+  const effectiveStampCount = stampQty === 1 && doubleToday ? 2 : stampQty;
+
   const onStamp = () => {
     if (!selected) return;
+    const parsedTicket = Number(ticketInput.replace(/[^0-9.]/g, ""));
     const res = stamp(selected.id, "pos", {
       enforceCooldown: true,
       stampedBy: activeCashier || "Caja Principal",
+      count: effectiveStampCount,
+      autoDouble: stampQty === 1,
+      ticketAmount: parsedTicket > 0 ? parsedTicket : undefined,
     });
 
     if (res.ok) {
       sfx.stamp();
       setImpactKey(Date.now());
+      setStampQty(1);
+      setTicketInput("");
+      if (res.txnId) {
+        setLastStampedTxn({
+          id: res.txnId,
+          at: Date.now(),
+          customerName: selected.name,
+          added: res.added,
+        });
+      }
+      if (res.referralAwardedTo) {
+        toast.success("¡Bono de referido acreditado!", {
+          description: "El cliente que invitó a este usuario recibió su sello de recompensa.",
+        });
+      }
       if (res.unlockedMilestone && rules?.milestoneReward) {
         setTimeout(() => sfx.reward(), 180);
         toast.success("¡Premio intermedio desbloqueado!", {
@@ -390,7 +469,6 @@ function PosPage() {
       }
       if (isComplete(res.balance.stamps, goal)) setTimeout(() => sfx.reward(), 240);
 
-      // URL de WhatsApp para notificar al cliente al instante
       const waUrl = getWhatsAppLoyaltyUrl({
         phone: selected.phone,
         customerName: selected.name,
@@ -401,16 +479,13 @@ function PosPage() {
         unitPlural,
       });
 
-      toast.success(
-        res.added > 1 ? `¡+${res.added} sellos registrados (2x)!` : "¡Sello registrado!",
-        {
-          description: `${selected.name} (${res.balance.stamps}/${goal} ${unitPlural}) • Por: ${activeCashier}`,
-          action: {
-            label: "📱 Enviar WhatsApp",
-            onClick: () => window.open(waUrl, "_blank"),
-          },
+      toast.success(res.added > 1 ? `¡+${res.added} sellos registrados!` : "¡Sello registrado!", {
+        description: `${selected.name} (${res.balance.stamps}/${goal} ${unitPlural}) • Por: ${activeCashier}`,
+        action: {
+          label: "📱 WhatsApp",
+          onClick: () => window.open(waUrl, "_blank"),
         },
-      );
+      });
     } else {
       sfx.deny();
       toast.error(res.reason === "cooldown" ? "Antifraude activo" : "Tarjeta completa", {
@@ -421,6 +496,116 @@ function PosPage() {
       });
     }
   };
+
+  const handleUndoLastStamp = () => {
+    if (!lastStampedTxn) return;
+    const res = undoRecentStamp(lastStampedTxn.id, { stampedBy: activeCashier });
+    if (res.ok) {
+      sfx.deny();
+      toast.info("Sello anulado (auditado)", {
+        description: `Se revirtió -${res.removed} sello a ${lastStampedTxn.customerName}.`,
+      });
+      setLastStampedTxn(null);
+    } else {
+      toast.error("Ventana de anulación expirada", {
+        description: "Solo se puede deshacer durante los primeros 60 segundos.",
+      });
+      setLastStampedTxn(null);
+    }
+  };
+
+  const handleKioskCreateCustomer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = kioskName.trim();
+    const cleanPhone = kioskPhone.trim().replace(/\s+/g, "");
+    if (!cleanName || cleanPhone.length < 8) {
+      toast.error("Ingresa nombre completo y teléfono válido (mín. 8 dígitos).");
+      return;
+    }
+
+    setKioskSaving(true);
+    try {
+      const existing = await findCustomerByPhone(cleanPhone);
+      if (existing) {
+        await saveCustomerProfile(existing, bizId, {
+          persistAsActiveProfile: false,
+          skipBalanceReset: true,
+        });
+        setSupabaseCustomers((prev) =>
+          prev.some((c) => c.id === existing.id) ? prev : [existing, ...prev],
+        );
+        setSelectedId(existing.id);
+        setKioskOpen(false);
+        setKioskName("");
+        setKioskPhone("");
+        toast.info(`Cliente existente encontrado: ${existing.name}`);
+        return;
+      }
+
+      const newCust: Customer = {
+        id: `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        name: cleanName,
+        phone: cleanPhone.startsWith("+") ? cleanPhone : `+52 ${cleanPhone}`,
+        tier: computeCustomerTier({ stamps: 0, redeemed: 0 }),
+      };
+      await saveCustomerProfile(newCust, bizId, { persistAsActiveProfile: false });
+      grantWelcomeStamps(newCust.id, bizId);
+      setSupabaseCustomers((prev) => [newCust, ...prev]);
+      setSelectedId(newCust.id);
+      setKioskOpen(false);
+      setKioskName("");
+      setKioskPhone("");
+      sfx.beep();
+      toast.success(`Cliente registrado en caja: ${newCust.name}`);
+    } finally {
+      setKioskSaving(false);
+    }
+  };
+
+  const handleCopyPairingLink = () => {
+    const code = ensurePosPairingCode();
+    const url =
+      typeof window !== "undefined"
+        ? `${window.location.origin}/pos?bizId=${encodeURIComponent(bizId)}&pair=${encodeURIComponent(code)}`
+        : "";
+    if (url && navigator.clipboard) {
+      navigator.clipboard.writeText(url);
+      toast.success("Enlace de Caja Aislada copiado", {
+        description: `Ábrelo en la tablet del mostrador. Código: ${code} (sin acceso a /admin).`,
+      });
+    }
+  };
+
+  // Resumen del corte de turno (hoy por cajero)
+  const shiftSummary = useMemo(() => {
+    const startOfDay = new Date().setHours(0, 0, 0, 0);
+    const todayTxns = (txns || []).filter((t) => t.at >= startOfDay);
+    const byCashier = new Map<
+      string,
+      { stamps: number; redeems: number; voided: number; sales: number }
+    >();
+    todayTxns.forEach((t) => {
+      const name = t.stampedBy || "Caja Principal";
+      const cur = byCashier.get(name) ?? { stamps: 0, redeems: 0, voided: 0, sales: 0 };
+      if (t.voided) {
+        cur.voided += 1;
+      } else if (t.kind === "stamp") {
+        cur.stamps += t.count ?? 1;
+        cur.sales += t.ticketAmount ?? 0;
+      } else if (t.kind === "redeem") {
+        cur.redeems += 1;
+      }
+      byCashier.set(name, cur);
+    });
+    return {
+      totalStamps: todayTxns
+        .filter((t) => t.kind === "stamp" && !t.voided)
+        .reduce((a, t) => a + (t.count ?? 1), 0),
+      totalRedeems: todayTxns.filter((t) => t.kind === "redeem" && !t.voided).length,
+      totalSales: todayTxns.filter((t) => !t.voided).reduce((a, t) => a + (t.ticketAmount ?? 0), 0),
+      rows: Array.from(byCashier.entries()),
+    };
+  }, [txns]);
 
   const onRedeem = () => {
     if (!selected) return;
@@ -470,7 +655,7 @@ function PosPage() {
     }
   };
 
-  if (ready && !user) {
+  if (ready && !user && !isPairedDevice && !pairParam) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background text-muted-foreground font-mono text-sm">
         Redirigiendo a inicio de sesión...
@@ -492,13 +677,19 @@ function PosPage() {
       <header className="sticky top-0 z-40 border-b border-hairline bg-background/85 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
           <div className="flex items-center gap-3">
-            <Link
-              to="/admin"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline bg-card hover:bg-accent text-xs font-semibold text-foreground transition-colors"
-            >
-              <ArrowLeft className="size-3.5" />
-              <span>Panel Admin</span>
-            </Link>
+            {!isCashierOnly ? (
+              <Link
+                to="/admin"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline bg-card hover:bg-accent text-xs font-semibold text-foreground transition-colors"
+              >
+                <ArrowLeft className="size-3.5" />
+                <span>Panel Admin</span>
+              </Link>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-brand/30 bg-brand/10 text-[11px] font-mono font-semibold text-brand">
+                <Lock className="size-3" /> Modo Cajero
+              </span>
+            )}
             <div className="h-4 w-px bg-hairline hidden sm:block" />
             <div className="flex items-center gap-2">
               <span className="grid size-7 place-items-center rounded-lg bg-brand/10 border border-brand/20 text-brand">
@@ -513,12 +704,32 @@ function PosPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            {!isCashierOnly && (
+              <button
+                type="button"
+                onClick={handleCopyPairingLink}
+                title="Copiar enlace de Caja Aislada para tablet del mostrador (sin acceso a Admin)"
+                className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-hairline bg-card hover:bg-accent text-[11px] font-mono text-muted-foreground hover:text-foreground transition-colors"
+              >
+                <Copy className="size-3" />
+                <span>Enlace Cajero</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShiftModalOpen(true)}
+              title="Ver corte de turno del día"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-hairline bg-card hover:bg-accent text-[11px] font-mono text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <ClipboardList className="size-3.5" />
+              <span className="hidden sm:inline">Corte</span>
+            </button>
             <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-hairline bg-card text-[11px] font-mono text-muted-foreground">
               <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
               <span>{activeCashier}</span>
             </div>
-            {rules?.requirePinForPos && (
+            {(rules?.requirePinForPos || isCashierOnly) && (
               <button
                 type="button"
                 onClick={() => {
@@ -706,7 +917,7 @@ function PosPage() {
                 </div>
               </div>
 
-              <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
+              <div className="mt-3 grid grid-cols-[1fr_auto_auto] gap-2">
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                   <input
@@ -746,6 +957,17 @@ function PosPage() {
                     </ul>
                   )}
                 </div>
+                <Button
+                  type="button"
+                  variant="hairline"
+                  size="lg"
+                  title="Alta rápida de cliente sin QR (Modo Kiosco)"
+                  onClick={() => setKioskOpen(true)}
+                  className="px-3"
+                >
+                  <UserPlus className="size-4" />
+                  <span className="hidden sm:inline">Nuevo</span>
+                </Button>
                 <Button
                   variant={cameraActive ? "hairline" : "brand"}
                   size="lg"
@@ -801,9 +1023,45 @@ function PosPage() {
                     </div>
 
                     <div className="grid gap-2 pt-2">
-                      {isDoubleStampDay(rules?.doubleStampDays, now) && !complete && (
+                      {doubleToday && !complete && (
                         <div className="flex items-center justify-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 py-1 text-[11px] font-mono font-semibold text-amber-700 dark:text-amber-300">
                           <Zap className="size-3.5" /> HOY ES DÍA DE DOBLE SELLO (2x)
+                        </div>
+                      )}
+
+                      {/* Selector de cantidad por ticket (+1..+5) y monto opcional MXN */}
+                      {!complete && (
+                        <div className="grid grid-cols-[1fr_auto] items-center gap-2">
+                          <div className="flex items-center gap-1 rounded-lg border border-hairline bg-obsidian p-1">
+                            {[1, 2, 3, 4, 5].map((n) => (
+                              <button
+                                key={n}
+                                type="button"
+                                onClick={() => setStampQty(n)}
+                                className={cn(
+                                  "flex-1 rounded-md py-1 text-xs font-mono font-semibold transition-colors",
+                                  stampQty === n
+                                    ? "bg-brand text-brand-foreground"
+                                    : "text-muted-foreground hover:text-foreground",
+                                )}
+                              >
+                                +{n}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="relative w-28">
+                            <DollarSign className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                            <input
+                              type="number"
+                              min={0}
+                              inputMode="numeric"
+                              value={ticketInput}
+                              onChange={(e) => setTicketInput(e.target.value)}
+                              placeholder="Ticket"
+                              aria-label="Monto de ticket MXN opcional"
+                              className="h-9 w-full rounded-lg border border-hairline bg-obsidian pl-6 pr-2 text-xs font-mono text-foreground outline-none focus:border-brand"
+                            />
+                          </div>
                         </div>
                       )}
 
@@ -819,9 +1077,11 @@ function PosPage() {
                             <ShieldAlert className="!size-5" /> Antifraude ·{" "}
                             <span className="num">{Math.ceil(cd / 1000)}s</span>
                           </span>
-                        ) : isDoubleStampDay(rules?.doubleStampDays, now) ? (
+                        ) : effectiveStampCount > 1 ? (
                           <>
-                            <Plus className="!size-6" strokeWidth={3} /> 2 SELLOS (2x)
+                            <Plus className="!size-6" strokeWidth={3} /> {effectiveStampCount}{" "}
+                            SELLOS
+                            {stampQty === 1 && doubleToday ? " (2x)" : ""}
                           </>
                         ) : (
                           <>
@@ -829,6 +1089,25 @@ function PosPage() {
                           </>
                         )}
                       </Button>
+
+                      {/* Deshacer último sello (ventana auditada 60 s) */}
+                      {lastStampedTxn && now && now - lastStampedTxn.at <= UNDO_WINDOW_MS && (
+                        <button
+                          type="button"
+                          onClick={handleUndoLastStamp}
+                          className="flex items-center justify-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 py-1.5 text-[11px] font-mono font-semibold text-rose-500 hover:bg-rose-500/20 transition-colors"
+                        >
+                          <RotateCcw className="size-3" />
+                          <span>
+                            Deshacer último sello (+{lastStampedTxn.added}) ·{" "}
+                            {Math.max(
+                              1,
+                              Math.ceil((UNDO_WINDOW_MS - (now - lastStampedTxn.at)) / 1000),
+                            )}
+                            s
+                          </span>
+                        </button>
+                      )}
 
                       {cd > 0 && (
                         <div className="h-1 overflow-hidden rounded-full bg-obsidian">
@@ -951,9 +1230,28 @@ function PosPage() {
                     )}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium">{c?.name}</div>
+                    <div
+                      className={cn(
+                        "truncate text-sm font-medium",
+                        t.voided && "line-through opacity-50",
+                      )}
+                    >
+                      {c?.name}
+                    </div>
                     <div className="label-mono flex items-center gap-1.5">
-                      <span>{t.kind === "redeem" ? `Canje · ${reward}` : `+1 ${unit}`}</span>
+                      <span>
+                        {t.voided
+                          ? "Anulado"
+                          : t.kind === "redeem"
+                            ? `Canje · ${reward}`
+                            : `+${t.count ?? 1} ${unit}`}
+                      </span>
+                      {t.ticketAmount && !t.voided && (
+                        <>
+                          <span>•</span>
+                          <span className="text-emerald-500">${t.ticketAmount}</span>
+                        </>
+                      )}
                       <span>•</span>
                       <span className="text-muted-foreground">
                         {t.stampedBy ? `Por: ${t.stampedBy}` : t.source}
@@ -967,6 +1265,115 @@ function PosPage() {
           </ol>
         </section>
       </main>
+
+      {/* MODAL ALTA RÁPIDA DE CLIENTE EN CAJA (MODO KIOSCO) */}
+      {kioskOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
+          <div className="w-full max-w-sm rounded-3xl border border-hairline bg-card p-6 space-y-4 shadow-2xl relative">
+            <button
+              type="button"
+              onClick={() => setKioskOpen(false)}
+              className="absolute top-4 right-4 text-muted-foreground hover:text-foreground"
+            >
+              <X className="size-4" />
+            </button>
+            <div>
+              <span className="label-mono text-brand">Modo Kiosco · sin QR</span>
+              <h3 className="text-lg font-bold text-foreground mt-1">Registrar cliente en caja</h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Inscríbelo en 5 segundos con su nombre y teléfono para sellarle de inmediato.
+              </p>
+            </div>
+            <form onSubmit={handleKioskCreateCustomer} className="space-y-3">
+              <div className="space-y-1">
+                <label className="label-mono">Nombre completo</label>
+                <input
+                  type="text"
+                  required
+                  value={kioskName}
+                  onChange={(e) => setKioskName(e.target.value)}
+                  placeholder="Ej. Ana López"
+                  className="h-10 w-full rounded-xl border border-hairline bg-background px-3 text-sm outline-none focus:border-brand"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="label-mono">WhatsApp / Teléfono</label>
+                <input
+                  type="tel"
+                  required
+                  value={kioskPhone}
+                  onChange={(e) => setKioskPhone(e.target.value)}
+                  placeholder="Ej. 81 1234 5678"
+                  className="h-10 w-full rounded-xl border border-hairline bg-background px-3 text-sm outline-none focus:border-brand"
+                />
+              </div>
+              <Button type="submit" variant="brand" disabled={kioskSaving} className="w-full h-11">
+                {kioskSaving ? "Registrando..." : "Crear pase y seleccionar"}
+              </Button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL CORTE DE TURNO DEL DÍA */}
+      {shiftModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
+          <div className="w-full max-w-md rounded-3xl border border-hairline bg-card p-6 space-y-4 shadow-2xl relative">
+            <button
+              type="button"
+              onClick={() => setShiftModalOpen(false)}
+              className="absolute top-4 right-4 text-muted-foreground hover:text-foreground"
+            >
+              <X className="size-4" />
+            </button>
+            <div>
+              <span className="label-mono text-brand">Auditoría diaria · {venue}</span>
+              <h3 className="text-lg font-bold text-foreground mt-1">Corte de turno de hoy</h3>
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-xl border border-hairline bg-obsidian p-3">
+                <div className="num text-2xl font-bold text-foreground">
+                  {shiftSummary.totalStamps}
+                </div>
+                <div className="label-mono !text-[9.5px] mt-1">Sellos</div>
+              </div>
+              <div className="rounded-xl border border-hairline bg-obsidian p-3">
+                <div className="num text-2xl font-bold text-gold">{shiftSummary.totalRedeems}</div>
+                <div className="label-mono !text-[9.5px] mt-1">Canjes</div>
+              </div>
+              <div className="rounded-xl border border-hairline bg-obsidian p-3">
+                <div className="num text-2xl font-bold text-emerald-500">
+                  ${shiftSummary.totalSales.toLocaleString("es-MX")}
+                </div>
+                <div className="label-mono !text-[9.5px] mt-1">Tickets</div>
+              </div>
+            </div>
+            {shiftSummary.rows.length > 0 ? (
+              <div className="rounded-xl border border-hairline divide-y divide-hairline">
+                {shiftSummary.rows.map(([cashier, stats]) => (
+                  <div
+                    key={cashier}
+                    className="flex items-center justify-between px-3 py-2.5 text-xs"
+                  >
+                    <span className="font-semibold text-foreground">{cashier}</span>
+                    <span className="num text-muted-foreground">
+                      {stats.stamps} sellos · {stats.redeems} canjes
+                      {stats.voided > 0 ? ` · ${stats.voided} anul.` : ""}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-center text-muted-foreground py-3">
+                Aún no hay movimientos registrados hoy.
+              </p>
+            )}
+            <Button variant="hairline" className="w-full" onClick={() => setShiftModalOpen(false)}>
+              Cerrar corte
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

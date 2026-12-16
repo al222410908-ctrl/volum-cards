@@ -22,6 +22,7 @@ import { Route as AdminAnaliticaRouteImport } from './routes/admin.analitica'
 import { Route as AdminKitRouteImport } from './routes/admin.kit'
 import { Route as AdminNuevoNegocioRouteImport } from './routes/admin.nuevo-negocio'
 import { Route as AdminPasesRouteImport } from './routes/admin.pases'
+import { Route as AdminPlanRouteImport } from './routes/admin.plan'
 import { Route as AdminReglasRouteImport } from './routes/admin.reglas'
 
 const IndexRoute = IndexRouteImport.update({
@@ -89,6 +90,11 @@ const AdminPasesRoute = AdminPasesRouteImport.update({
   path: '/pases',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminPlanRoute = AdminPlanRouteImport.update({
+  id: '/plan',
+  path: '/plan',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminReglasRoute = AdminReglasRouteImport.update({
   id: '/reglas',
   path: '/reglas',
@@ -108,6 +114,7 @@ export interface FileRoutesByFullPath {
   '/admin/kit': typeof AdminKitRoute
   '/admin/nuevo-negocio': typeof AdminNuevoNegocioRoute
   '/admin/pases': typeof AdminPasesRoute
+  '/admin/plan': typeof AdminPlanRoute
   '/admin/reglas': typeof AdminReglasRoute
   '/admin/': typeof AdminIndexRoute
 }
@@ -123,6 +130,7 @@ export interface FileRoutesByTo {
   '/admin/kit': typeof AdminKitRoute
   '/admin/nuevo-negocio': typeof AdminNuevoNegocioRoute
   '/admin/pases': typeof AdminPasesRoute
+  '/admin/plan': typeof AdminPlanRoute
   '/admin/reglas': typeof AdminReglasRoute
   '/admin': typeof AdminIndexRoute
 }
@@ -140,6 +148,7 @@ export interface FileRoutesById {
   '/admin/kit': typeof AdminKitRoute
   '/admin/nuevo-negocio': typeof AdminNuevoNegocioRoute
   '/admin/pases': typeof AdminPasesRoute
+  '/admin/plan': typeof AdminPlanRoute
   '/admin/reglas': typeof AdminReglasRoute
   '/admin/': typeof AdminIndexRoute
 }
@@ -158,6 +167,7 @@ export interface FileRouteTypes {
     | '/admin/kit'
     | '/admin/nuevo-negocio'
     | '/admin/pases'
+    | '/admin/plan'
     | '/admin/reglas'
     | '/admin/'
   fileRoutesByTo: FileRoutesByTo
@@ -173,6 +183,7 @@ export interface FileRouteTypes {
     | '/admin/kit'
     | '/admin/nuevo-negocio'
     | '/admin/pases'
+    | '/admin/plan'
     | '/admin/reglas'
     | '/admin'
   id:
@@ -189,6 +200,7 @@ export interface FileRouteTypes {
     | '/admin/kit'
     | '/admin/nuevo-negocio'
     | '/admin/pases'
+    | '/admin/plan'
     | '/admin/reglas'
     | '/admin/'
   fileRoutesById: FileRoutesById
@@ -297,6 +309,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminPasesRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/plan': {
+      id: '/admin/plan'
+      path: '/plan'
+      fullPath: '/admin/plan'
+      preLoaderRoute: typeof AdminPlanRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/reglas': {
       id: '/admin/reglas'
       path: '/reglas'
@@ -312,6 +331,7 @@ interface AdminRouteChildren {
   AdminKitRoute: typeof AdminKitRoute
   AdminNuevoNegocioRoute: typeof AdminNuevoNegocioRoute
   AdminPasesRoute: typeof AdminPasesRoute
+  AdminPlanRoute: typeof AdminPlanRoute
   AdminReglasRoute: typeof AdminReglasRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
@@ -321,6 +341,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminKitRoute: AdminKitRoute,
   AdminNuevoNegocioRoute: AdminNuevoNegocioRoute,
   AdminPasesRoute: AdminPasesRoute,
+  AdminPlanRoute: AdminPlanRoute,
   AdminReglasRoute: AdminReglasRoute,
   AdminIndexRoute: AdminIndexRoute,
 }

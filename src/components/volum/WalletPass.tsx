@@ -14,7 +14,7 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 
 import { mapsUrl, resolveStampIcon, type BusinessPreset } from "@/lib/businesses";
-import { isDoubleStampDay } from "@/lib/loyalty";
+import { computeCustomerTier, isDoubleStampDay } from "@/lib/loyalty";
 import type { Customer, Rules } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -25,6 +25,7 @@ export function WalletPass({
   rules,
   customer,
   stamps,
+  redeemed = 0,
   serial,
   impactKey,
   footer,
@@ -35,6 +36,7 @@ export function WalletPass({
   rules: Rules;
   customer: Customer;
   stamps: number;
+  redeemed?: number;
   serial: string;
   impactKey?: number | undefined;
   footer?: ReactNode;
@@ -44,16 +46,21 @@ export function WalletPass({
   const [flipped, setFlipped] = useState(false);
   const Icon = resolveStampIcon(rules.stampIconKey, preset.icon);
   const doubleToday = isDoubleStampDay(rules.doubleStampDays, Date.now());
+  const computedTier = computeCustomerTier({ stamps, redeemed });
+  const displayTier =
+    computedTier === "Gold VIP" ? "Gold VIP" : computedTier === "Silver" ? "Plata" : "Bronce";
   const progressPct = Math.min(100, Math.round((stamps / Math.max(1, rules.goal)) * 100));
   const milestoneAt = rules.milestoneAt ?? 0;
-  const milestoneActive = milestoneAt > 0 && milestoneAt < rules.goal && Boolean(rules.milestoneReward);
+  const milestoneActive =
+    milestoneAt > 0 && milestoneAt < rules.goal && Boolean(rules.milestoneReward);
   const aboutText = rules.about || preset.about;
   const cityText = rules.city || preset.city;
   const promoText = rules.promoText || preset.promoText;
   const hours = rules.hours || preset.hours || "Lun–Sáb 9:00 – 20:00";
-  const menuItems = (rules.menuHighlights && rules.menuHighlights.length > 0
-    ? rules.menuHighlights
-    : preset.menuHighlights) ?? [];
+  const menuItems =
+    (rules.menuHighlights && rules.menuHighlights.length > 0
+      ? rules.menuHighlights
+      : preset.menuHighlights) ?? [];
   const showWatermark = rules.showWatermark !== false;
 
   const customStyleVars = rules.customColor
@@ -123,7 +130,10 @@ export function WalletPass({
                 <span>Info</span>
               </button>
             ) : (
-              <Wifi className="size-5 rotate-90 text-muted-foreground" aria-label="Contactless NFC" />
+              <Wifi
+                className="size-5 rotate-90 text-muted-foreground"
+                aria-label="Contactless NFC"
+              />
             )}
           </div>
 
@@ -134,14 +144,16 @@ export function WalletPass({
                 <div className="label-mono">Titular</div>
                 <div className="mt-1 truncate text-[15px] font-semibold">{customer.name}</div>
                 <div className="mt-1 inline-flex items-center gap-1.5 rounded-sm border border-gold/40 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-gold">
-                  Nivel {customer.tier}
+                  Nivel {displayTier}
                 </div>
               </div>
               <div className="text-right">
                 <div className="label-mono">{rules.unitPlural}</div>
                 <div className="num mt-1 text-4xl font-semibold leading-none">
                   {String(stamps).padStart(2, "0")}
-                  <span className="text-lg text-muted-foreground">/{String(rules.goal).padStart(2, "0")}</span>
+                  <span className="text-lg text-muted-foreground">
+                    /{String(rules.goal).padStart(2, "0")}
+                  </span>
                 </div>
               </div>
             </div>
@@ -174,7 +186,9 @@ export function WalletPass({
                 <span className="inline-flex items-center gap-1 font-mono font-semibold text-amber-700 dark:text-amber-300">
                   <Gift className="size-3" /> Sello {milestoneAt}:
                 </span>
-                <span className="truncate text-amber-900 dark:text-amber-100/90 font-medium">{rules.milestoneReward}</span>
+                <span className="truncate text-amber-900 dark:text-amber-100/90 font-medium">
+                  {rules.milestoneReward}
+                </span>
               </div>
             )}
           </div>
@@ -231,7 +245,9 @@ export function WalletPass({
               {(aboutText || cityText) && (
                 <div className="space-y-1">
                   {aboutText && (
-                    <p className="text-[11.5px] leading-relaxed text-muted-foreground">{aboutText}</p>
+                    <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+                      {aboutText}
+                    </p>
                   )}
                   {cityText && (
                     <div className="inline-flex items-center gap-1 text-[10px] font-mono text-muted-foreground/80">
@@ -247,7 +263,9 @@ export function WalletPass({
                   <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase text-brand">
                     <Sparkles className="size-3" /> Promo Destacada
                   </div>
-                  <p className="text-xs leading-relaxed text-foreground/95 font-medium">{promoText}</p>
+                  <p className="text-xs leading-relaxed text-foreground/95 font-medium">
+                    {promoText}
+                  </p>
                 </div>
               )}
 
@@ -257,7 +275,10 @@ export function WalletPass({
                   <div className="label-mono">Favoritos de la casa</div>
                   <div className="rounded-xl border border-hairline bg-obsidian/50 divide-y divide-hairline">
                     {menuItems.slice(0, 3).map((item, idx) => (
-                      <div key={idx} className="flex items-center justify-between px-3 py-2 text-xs">
+                      <div
+                        key={idx}
+                        className="flex items-center justify-between px-3 py-2 text-xs"
+                      >
                         <span className="truncate font-medium pr-2">{item.name}</span>
                         <span className="num shrink-0 font-semibold text-brand">{item.price}</span>
                       </div>
@@ -273,7 +294,9 @@ export function WalletPass({
                   <span className="truncate">{hours}</span>
                 </div>
 
-                <div className={cn("grid gap-2", whatsappContactHref ? "grid-cols-2" : "grid-cols-1")}>
+                <div
+                  className={cn("grid gap-2", whatsappContactHref ? "grid-cols-2" : "grid-cols-1")}
+                >
                   <a
                     href={mapsUrl(rules.placeId)}
                     target="_blank"
