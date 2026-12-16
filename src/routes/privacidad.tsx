@@ -7,8 +7,8 @@ import { TopBar } from "@/components/volum/TopBar";
 export const Route = createFileRoute("/privacidad")({
   head: () => ({
     meta: [
-      { title: "Aviso de Privacidad — Stamply" },
-      { name: "description", content: "Cómo recabamos, protegemos y tratamos tus datos personales en Stamply." },
+      { title: "Aviso de Privacidad — Volum Stamply" },
+      { name: "description", content: "Cómo recabamos, protegemos y tratamos tus datos personales en Volum Stamply." },
     ],
   }),
   component: PrivacyPage,
@@ -28,7 +28,7 @@ function PrivacyPage() {
             <ShieldCheck className="size-3.5 text-emerald-500" /> Protección de Datos
           </div>
           <h1 className="display text-3xl md:text-4xl">Aviso de Privacidad</h1>
-          <p className="text-xs font-mono text-muted-foreground">Última actualización: Diciembre 2026 · Stamply</p>
+          <p className="text-xs font-mono text-muted-foreground">Última actualización: Diciembre 2026 · Volum Stamply</p>
         </header>
 
         <section className="space-y-6 text-sm leading-relaxed text-muted-foreground">
@@ -78,7 +78,7 @@ function PrivacyPage() {
             <h2 className="text-base font-semibold text-foreground">4. Tus Derechos (Acceso, Rectificación y Eliminación)</h2>
             <p>
               Puedes solicitar en cualquier momento la consulta, corrección o eliminación definitiva de tu cuenta y datos
-              personales asociados contactando directamente al soporte de Stamply o al comercio emisor de tu tarjeta.
+              personales asociados contactando directamente al soporte de Volum Stamply o al comercio emisor de tu tarjeta.
             </p>
           </div>
         </section>

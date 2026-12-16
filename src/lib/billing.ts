@@ -1,5 +1,5 @@
 /**
- * Swappable Billing & Subscription layer for Stamply.
+ * Swappable Billing & Subscription layer for Volum Stamply (by Volum).
  * Designed with a provider-agnostic adapter so Stripe, Mercado Pago, Conekta,
  * or a custom payment gateway can be swapped via env vars without touching UI code.
  */
@@ -43,7 +43,7 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
   free: {
     id: "free",
     name: "Piloto Gratis",
-    tagline: "Prueba Stamply en tu mostrador sin tarjeta",
+    tagline: "Prueba Volum Stamply en tu mostrador sin tarjeta",
     priceMonthlyMxn: 0,
     priceAnnualMxn: 0,
     maxPasses: 50,
@@ -58,7 +58,7 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
       "Hasta 50 pases activos",
       "Tarjeta 3D PWA con reverso mini-web",
       "Terminal POS con cámara + TOTP antifraude",
-      "Kit QR imprimible (con marca Stamply)",
+      "Kit QR imprimible (con marca Volum Stamply)",
       "Acelerador de reseñas de Google Maps",
     ],
   },

@@ -71,7 +71,7 @@ export function WalletPass({
 
   const whatsappContactHref = rules.businessWhatsapp
     ? `https://wa.me/${rules.businessWhatsapp.replace(/[^0-9]/g, "")}?text=${encodeURIComponent(
-        `Hola ${rules.venue}, soy ${customer.name} y te escribo desde mi tarjeta digital Stamply.`,
+        `Hola ${rules.venue}, soy ${customer.name} y te escribo desde mi tarjeta digital Volum Stamply.`,
       )}`
     : undefined;
 
@@ -205,7 +205,7 @@ export function WalletPass({
           <div className="flex items-center justify-between border-t border-hairline px-5 py-2.5">
             <span className="label-mono">{serial}</span>
             <span className="label-mono text-[9.5px]">
-              {showWatermark ? "Stamply · AV Tech" : "Stamply"}
+              {showWatermark ? "Volum Stamply · by Volum" : "Volum Stamply"}
             </span>
           </div>
         </article>
@@ -326,7 +326,7 @@ export function WalletPass({
             <div className="flex items-center justify-between border-t border-hairline px-5 py-2.5">
               <span className="label-mono">{serial}</span>
               <span className="label-mono text-[9.5px]">
-                {showWatermark ? "Creado con Stamply · AV Tech" : "Stamply"}
+                {showWatermark ? "Creado con Volum Stamply" : "Volum Stamply"}
               </span>
             </div>
           </article>

@@ -7,8 +7,8 @@ import { TopBar } from "@/components/volum/TopBar";
 export const Route = createFileRoute("/terminos")({
   head: () => ({
     meta: [
-      { title: "Términos y Condiciones de Uso — Stamply" },
-      { name: "description", content: "Condiciones legales de uso de la plataforma de fidelización digital Stamply." },
+      { title: "Términos y Condiciones de Uso — Volum Stamply" },
+      { name: "description", content: "Condiciones legales de uso de la plataforma de fidelización digital Volum Stamply." },
     ],
   }),
   component: TermsPage,
@@ -28,14 +28,14 @@ function TermsPage() {
             <FileText className="size-3.5 text-brand" /> Documento Legal
           </div>
           <h1 className="display text-3xl md:text-4xl">Términos y Condiciones de Uso</h1>
-          <p className="text-xs font-mono text-muted-foreground">Última actualización: Diciembre 2026 · Stamply</p>
+          <p className="text-xs font-mono text-muted-foreground">Última actualización: Diciembre 2026 · Volum Stamply</p>
         </header>
 
         <section className="space-y-6 text-sm leading-relaxed text-muted-foreground">
           <div className="space-y-2">
             <h2 className="text-base font-semibold text-foreground">1. Objeto del Servicio</h2>
             <p>
-              Stamply es una plataforma tecnológica SaaS operada por AV Tech Solutions que permite a comercios físicos
+              Volum Stamply es una plataforma tecnológica SaaS operada por Volum que permite a comercios físicos
               (“Comercios”) crear y administrar programas digitales de lealtad mediante tarjetas web progresivas (PWA),
               códigos QR y una terminal de registro en caja (POS), así como a sus consumidores (“Clientes”) acumular y
               canjear sellos digitales.
@@ -55,7 +55,7 @@ function TermsPage() {
             <h2 className="text-base font-semibold text-foreground">3. Reglas de Fidelidad y Premios</h2>
             <p>
               Las metas de sellos, sellos de bienvenida, premios intermedios, días de doble sello y recompensas finales
-              son definidos exclusivamente por cada Comercio. Stamply actúa únicamente como infraestructura tecnológica de
+              son definidos exclusivamente por cada Comercio. Volum Stamply actúa únicamente como infraestructura tecnológica de
               registro; el cumplimiento y entrega física de los premios corresponde íntegramente al Comercio emisor.
             </p>
           </div>
@@ -73,7 +73,7 @@ function TermsPage() {
           <div className="space-y-2">
             <h2 className="text-base font-semibold text-foreground">5. Propiedad Intelectual y Disponibilidad</h2>
             <p>
-              El software, diseño visual, marca **Stamply** y código fuente son propiedad de AV Tech Solutions. Cada
+              El software, diseño visual, marca Volum Stamply y código fuente son propiedad de Volum. Cada
               Comercio conserva la titularidad sobre su logotipo, textos promocionales y base de clientes. El servicio se
               ofrece “tal cual”, realizando esfuerzos razonables de disponibilidad continua sobre infraestructura en la nube.
             </p>

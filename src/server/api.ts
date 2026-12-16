@@ -53,7 +53,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
   // 1. Health check
   if (path === "/api/health") {
     return Response.json(
-      { ok: true, engine: "Stamply Backend v2.0", timestamp: Date.now() },
+      { ok: true, engine: "Volum Stamply Backend v2.0", timestamp: Date.now() },
       { headers: corsHeaders },
     );
   }
@@ -338,7 +338,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
           {
             id: `3388000000022222222.${bizId}_${customerId}`,
             classId: `3388000000022222222.${bizId}_loyalty_class`,
-            accountName: customer?.name || "Cliente Stamply",
+            accountName: customer?.name || "Cliente Volum Stamply",
             accountId: customerId,
             loyaltyPoints: {
               label: state.rules ? state.rules.unitPlural : "Puntos",
@@ -397,7 +397,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
           "line_items[0][quantity]": "1",
           "line_items[0][price_data][currency]": "mxn",
           "line_items[0][price_data][unit_amount]": String(amountMxn * 100),
-          "line_items[0][price_data][product_data][name]": `Stamply ${plan.name}`,
+          "line_items[0][price_data][product_data][name]": `Volum Stamply ${plan.name}`,
           "line_items[0][price_data][recurring][interval]":
             interval === "annual" ? "year" : "month",
           "metadata[bizId]": body.bizId,
@@ -440,7 +440,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
           body: JSON.stringify({
             items: [
               {
-                title: `Stamply ${plan.name} (${interval === "annual" ? "Anual" : "Mensual"})`,
+                title: `Volum Stamply ${plan.name} (${interval === "annual" ? "Anual" : "Mensual"})`,
                 quantity: 1,
                 currency_id: "MXN",
                 unit_price: amountMxn,

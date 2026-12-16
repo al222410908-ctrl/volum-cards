@@ -99,7 +99,7 @@ function CookieBanner() {
             <Cookie className="size-4" />
           </span>
           <div className="space-y-1">
-            <h3 className="text-sm font-semibold text-foreground">Tu privacidad en Stamply</h3>
+            <h3 className="text-sm font-semibold text-foreground">Tu privacidad en Volum Stamply</h3>
             <p className="text-xs leading-relaxed text-muted-foreground">
               Usamos almacenamiento esencial para mantener tu sesión, tu tarjeta digital y tu tema claro/oscuro. Puedes
               aceptar todas las cookies opcionales o quedarte solo con las esenciales.{" "}
@@ -150,7 +150,7 @@ function CookieBanner() {
           <label className="flex items-center justify-between gap-3 pt-2 border-t border-hairline cursor-pointer">
             <div>
               <div className="font-semibold text-foreground">Analítica de producto</div>
-              <p className="text-[11px] text-muted-foreground">Métricas internas anónimas para mejorar Stamply.</p>
+              <p className="text-[11px] text-muted-foreground">Métricas internas anónimas para mejorar Volum Stamply.</p>
             </div>
             <input
               type="checkbox"
@@ -194,15 +194,8 @@ export function LegalFooter({ className }: { className?: string }) {
     <footer className={`border-t border-hairline py-6 text-xs text-muted-foreground ${className || ""}`}>
       <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 sm:flex-row">
         <span className="font-mono text-[11px]">
-          © {new Date().getFullYear()} Stamply ·{" "}
-          <a
-            href="https://avtechsolutions.duckdns.org/"
-            target="_blank"
-            rel="noreferrer"
-            className="underline underline-offset-4 hover:text-foreground transition-colors"
-          >
-            AV Tech Solutions
-          </a>
+          © {new Date().getFullYear()} Volum Stamply · Un producto de{" "}
+          <span className="font-semibold text-foreground">Volum</span>
         </span>
         <nav className="flex flex-wrap items-center justify-center gap-4 text-[11px] font-medium">
           <Link to="/terminos" className="hover:text-foreground transition-colors">

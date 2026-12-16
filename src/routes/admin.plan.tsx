@@ -34,10 +34,10 @@ export const Route = createFileRoute("/admin/plan")({
   }),
   head: () => ({
     meta: [
-      { title: "Planes y Facturación — Panel Stamply" },
+      { title: "Planes y Facturación — Panel Volum Stamply" },
       {
         name: "description",
-        content: "Administra tu suscripción Stamply, prueba gratuita y pasarela de pago.",
+        content: "Administra tu suscripción Volum Stamply, prueba gratuita y pasarela de pago.",
       },
     ],
   }),
@@ -332,7 +332,7 @@ function AdminPlanPage() {
         <Button asChild variant="brand" size="sm">
           <a
             href={`https://wa.me/528112345678?text=${encodeURIComponent(
-              `Hola equipo Stamply, quiero solicitar el Kit Físico de Mostrador QR+NFC para mi negocio (${bizId}).`,
+              `Hola equipo Volum Stamply, quiero solicitar el Kit Físico de Mostrador QR+NFC para mi negocio (${bizId}).`,
             )}`}
             target="_blank"
             rel="noreferrer"

@@ -17,7 +17,7 @@ export function TopBar() {
   return (
     <header className="sticky top-0 z-40 border-b border-hairline bg-background/85 backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4">
-        <Link to="/" aria-label="Inicio Stamply">
+        <Link to="/" aria-label="Inicio Volum Stamply">
           <Wordmark />
         </Link>
         <nav className="ml-2 hidden items-center gap-1 sm:flex">

@@ -22,7 +22,7 @@ import { useVolum } from "@/lib/store";
 export const Route = createFileRoute("/admin/nuevo-negocio")({
   head: () => ({
     meta: [
-      { title: "Registrar Nuevo Negocio — Stamply" },
+      { title: "Registrar Nuevo Negocio — Volum Stamply" },
       {
         name: "description",
         content: "Crea un nuevo programa de lealtad digital para tu negocio en 60 segundos.",

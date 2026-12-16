@@ -8,10 +8,10 @@ import { TopBar } from "@/components/volum/TopBar";
 export const Route = createFileRoute("/cookies")({
   head: () => ({
     meta: [
-      { title: "Política de Cookies — Stamply" },
+      { title: "Política de Cookies — Volum Stamply" },
       {
         name: "description",
-        content: "Detalle de cookies y almacenamiento local utilizados por Stamply.",
+        content: "Detalle de cookies y almacenamiento local utilizados por Volum Stamply.",
       },
     ],
   }),

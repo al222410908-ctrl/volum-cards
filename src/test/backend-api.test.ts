@@ -27,7 +27,7 @@ describe("Backend API & Persistence Engine", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.ok).toBe(true);
-    expect(body.engine).toContain("Stamply Backend");
+    expect(body.engine).toContain("Volum Stamply Backend");
   });
 
   it("GET /api/state should return business rules, balances and customers", async () => {

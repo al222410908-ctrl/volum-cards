@@ -26,13 +26,13 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Stamply — Tarjetas de lealtad digitales sin apps para negocios locales" },
+      { title: "Volum Stamply — Tarjetas de lealtad digitales sin apps para negocios locales" },
       {
         name: "description",
         content:
           "Haz que tus clientes regresen más veces con tarjeta 3D PWA, POS con cámara, reactivación por WhatsApp y reseñas en Google Maps. Prueba gratis 14 días.",
       },
-      { property: "og:title", content: "Stamply — Lealtad digital sin apps ni hardware" },
+      { property: "og:title", content: "Volum Stamply — Lealtad digital sin apps ni hardware" },
       {
         property: "og:description",
         content:
@@ -236,7 +236,7 @@ function CommercialLanding() {
                   <Calculator className="size-3.5" /> Calculadora de retorno
                 </span>
                 <h2 className="display mt-2 text-3xl md:text-4xl">
-                  ¿Cuánto vende extra tu negocio con Stamply?
+                  ¿Cuánto vende extra tu negocio con Volum Stamply?
                 </h2>
                 <p className="mt-2 text-sm text-muted-foreground">
                   Estimación conservadora basada en recuperar solo un 12% de visitas recurrentes
@@ -293,7 +293,7 @@ function CommercialLanding() {
                   +{retainedExtraVisitsMonth} visitas extra
                 </strong>{" "}
                 al mes. Con el Plan Emprendedor Pro ({formatMxn(PLANS.pro.priceMonthlyMxn)}/mes),
-                Stamply se paga solo{" "}
+                Volum Stamply se paga solo{" "}
                 <strong className="text-emerald-600 dark:text-emerald-400">{roiVsPro}x</strong>.
               </p>
               <Button asChild variant="brand" size="lg" className="w-full font-bold">
@@ -435,7 +435,7 @@ function CommercialLanding() {
               </Button>
               <a
                 href={`https://wa.me/528112345678?text=${encodeURIComponent(
-                  "Hola, me interesa una demo rápida de Stamply para mi negocio.",
+                  "Hola, me interesa una demo rápida de Volum Stamply para mi negocio.",
                 )}`}
                 target="_blank"
                 rel="noreferrer"

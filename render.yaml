@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: stamply
+    name: volum-stamply
     env: node
     plan: starter
     buildCommand: npm install && npm run build

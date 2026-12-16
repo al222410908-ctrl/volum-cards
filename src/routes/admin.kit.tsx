@@ -31,7 +31,7 @@ import { useVolum } from "@/lib/store";
 export const Route = createFileRoute("/admin/kit")({
   head: () => ({
     meta: [
-      { title: "Kit de Mostrador Imprimible — Stamply" },
+      { title: "Kit de Mostrador Imprimible — Volum Stamply" },
       {
         name: "description",
         content: "Personaliza y descarga el código QR y el acrílico de mostrador para tu negocio.",
@@ -544,7 +544,7 @@ function AdminKitPage() {
         if (showBrandFooter) {
           ctx.fillStyle = isDark ? "#52525b" : "#94a3b8";
           ctx.font = "18px monospace";
-          ctx.fillText("Potenciado por Stamply • Lealtad Digital", w / 2, currentY);
+          ctx.fillText("Potenciado por Volum Stamply • Lealtad Digital", w / 2, currentY);
         }
       }
 
@@ -1121,7 +1121,7 @@ function AdminKitPage() {
                       kitTheme === "dark" ? "text-neutral-500" : "text-slate-400"
                     }`}
                   >
-                    Potenciado por Stamply • Lealtad Digital
+                    Potenciado por Volum Stamply • Lealtad Digital
                   </span>
                 )}
               </div>

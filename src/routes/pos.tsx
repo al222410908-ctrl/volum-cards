@@ -63,12 +63,12 @@ export const Route = createFileRoute("/pos")({
   }),
   head: () => ({
     meta: [
-      { title: "Terminal POS — Stamply" },
+      { title: "Terminal POS — Volum Stamply" },
       {
         name: "description",
         content: "Escanea la tarjeta del cliente con la cámara y valida sellos en un segundo.",
       },
-      { property: "og:title", content: "Terminal POS — Stamply" },
+      { property: "og:title", content: "Terminal POS — Volum Stamply" },
       {
         property: "og:description",
         content:

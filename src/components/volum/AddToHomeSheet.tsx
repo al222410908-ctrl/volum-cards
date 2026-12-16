@@ -25,7 +25,7 @@ const STEPS = [
   {
     icon: PlusSquare,
     title: "Listo en 1 toque",
-    body: "Tu tarjeta Stamply abrirá a pantalla completa sin ocupar espacio ni descargar apps.",
+    body: "Tu tarjeta Volum Stamply abrirá a pantalla completa sin ocupar espacio ni descargar apps.",
   },
 ];
 

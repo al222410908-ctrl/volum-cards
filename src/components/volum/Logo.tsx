@@ -48,8 +48,8 @@ export function Wordmark({ className }: { className?: string }) {
   return (
     <span className={cn("flex items-center gap-2", className)}>
       <LogoMark />
-      <span className="display text-[19px] leading-none tracking-tight">
-        Stamp<span className="text-[#D97706]">ly</span>
+      <span className="display text-[18px] leading-none tracking-tight">
+        Volum <span className="text-[#D97706]">Stamply</span>
       </span>
     </span>
   );

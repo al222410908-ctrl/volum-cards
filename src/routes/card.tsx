@@ -54,13 +54,13 @@ export const Route = createFileRoute("/card")({
   }),
   head: () => ({
     meta: [
-      { title: "Mi tarjeta de lealtad — Stamply" },
+      { title: "Mi tarjeta de lealtad — Volum Stamply" },
       {
         name: "description",
         content:
           "Tu tarjeta digital de sellos con QR rotativo. Guárdala en tu pantalla de inicio sin descargar apps.",
       },
-      { property: "og:title", content: "Mi tarjeta de lealtad — Stamply" },
+      { property: "og:title", content: "Mi tarjeta de lealtad — Volum Stamply" },
       {
         property: "og:description",
         content: "Junta sellos, canjea premios y lleva tu tarjeta siempre contigo.",
@@ -324,14 +324,14 @@ function CardPage() {
         <div className="mx-auto flex h-14 max-w-md items-center justify-between px-4">
           <div className="flex items-center gap-2.5">
             <span className="grid size-8 place-items-center rounded-lg bg-brand text-brand-foreground font-black text-xs">
-              ST
+              VS
             </span>
             <div className="flex flex-col leading-tight">
               <span className="font-bold text-xs tracking-tight text-foreground truncate max-w-[180px]">
                 {venue}
               </span>
               <span className="text-[10px] font-mono text-muted-foreground">
-                Tarjeta Digital · Stamply
+                Tarjeta Digital · Volum Stamply
               </span>
             </div>
           </div>
