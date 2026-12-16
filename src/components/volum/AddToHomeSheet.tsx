@@ -1,4 +1,4 @@
-import { PlusSquare, Share } from "lucide-react";
+import { MoreVertical, PlusSquare, Share } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -14,30 +14,44 @@ import {
 const STEPS = [
   {
     icon: Share,
-    title: "Toca Compartir",
-    body: "En Safari, pulsa el botón Compartir en la barra inferior.",
-    key: "⬆",
+    title: "En iPhone (Safari)",
+    body: "Pulsa el botón Compartir en la barra inferior y elige “Añadir a pantalla de inicio”.",
+  },
+  {
+    icon: MoreVertical,
+    title: "En Android (Chrome)",
+    body: "Pulsa el menú ⋮ arriba a la derecha y selecciona “Instalar aplicación” o “Añadir a pantalla principal”.",
   },
   {
     icon: PlusSquare,
-    title: "Añadir a inicio",
-    body: "Desliza y elige “Añadir a pantalla de inicio”. Tu tarjeta abrirá a pantalla completa.",
-    key: "+",
+    title: "Listo en 1 toque",
+    body: "Tu tarjeta Stamply abrirá a pantalla completa sin ocupar espacio ni descargar apps.",
   },
 ];
 
-export function AddToHomeSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+export function AddToHomeSheet({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+}) {
   return (
     <Drawer open={open} onOpenChange={onOpenChange} shouldScaleBackground={false}>
       <DrawerContent className="mx-auto max-w-md border-hairline bg-graphite">
         <DrawerHeader className="text-left">
-          <span className="label-mono">iPhone · 2 pasos · sin App Store</span>
-          <DrawerTitle className="display text-3xl">Guarda tu tarjeta en el iPhone</DrawerTitle>
-          <DrawerDescription>Queda en tu pantalla de inicio como una app, con avisos de sellos.</DrawerDescription>
+          <span className="label-mono">iPhone & Android · sin App Store</span>
+          <DrawerTitle className="display text-3xl">Guarda tu tarjeta en inicio</DrawerTitle>
+          <DrawerDescription>
+            Queda en tu pantalla principal como una app instantánea.
+          </DrawerDescription>
         </DrawerHeader>
         <ol className="grid gap-2 px-4">
           {STEPS.map((s, i) => (
-            <li key={s.title} className="flex items-start gap-4 rounded-xl border border-hairline bg-obsidian p-4 rim">
+            <li
+              key={s.title}
+              className="flex items-start gap-4 rounded-xl border border-hairline bg-obsidian p-4 rim"
+            >
               <span className="num pt-0.5 text-sm text-muted-foreground">0{i + 1}</span>
               <div className="flex-1">
                 <div className="font-semibold">{s.title}</div>

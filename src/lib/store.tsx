@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 
 import {
@@ -46,12 +54,54 @@ export const CUSTOMERS: Customer[] = [
 ];
 
 export const FALLBACK_MERCHANTS: MerchantUser[] = [
-  { id: "m-001", email: "juan@cafetueste.com", name: "Juanito Pérez", role: "owner", bizId: "coffee", venueName: "Tueste Norte" },
-  { id: "m-002", email: "clara@huellavet.com", name: "Clarita Gómez", role: "owner", bizId: "vet", venueName: "Huella Clínica" },
-  { id: "m-003", email: "carlos@navajaco.com", name: "Carlos Mendoza", role: "owner", bizId: "barber", venueName: "Navaja & Co." },
-  { id: "m-004", email: "rodrigo@forjastudio.com", name: "Rodrigo Alba", role: "owner", bizId: "gym", venueName: "Forja Studio" },
-  { id: "m-005", email: "elena@brumaspa.com", name: "Elena Ramos", role: "owner", bizId: "spa", venueName: "Bruma Spa" },
-  { id: "m-006", email: "valentina@atelierlumen.com", name: "Valentina Solís", role: "owner", bizId: "boutique", venueName: "Atelier Lumen" },
+  {
+    id: "m-001",
+    email: "juan@cafetueste.com",
+    name: "Juanito Pérez",
+    role: "owner",
+    bizId: "coffee",
+    venueName: "Tueste Norte",
+  },
+  {
+    id: "m-002",
+    email: "clara@huellavet.com",
+    name: "Clarita Gómez",
+    role: "owner",
+    bizId: "vet",
+    venueName: "Huella Clínica",
+  },
+  {
+    id: "m-003",
+    email: "carlos@navajaco.com",
+    name: "Carlos Mendoza",
+    role: "owner",
+    bizId: "barber",
+    venueName: "Navaja & Co.",
+  },
+  {
+    id: "m-004",
+    email: "rodrigo@forjastudio.com",
+    name: "Rodrigo Alba",
+    role: "owner",
+    bizId: "gym",
+    venueName: "Forja Studio",
+  },
+  {
+    id: "m-005",
+    email: "elena@brumaspa.com",
+    name: "Elena Ramos",
+    role: "owner",
+    bizId: "spa",
+    venueName: "Bruma Spa",
+  },
+  {
+    id: "m-006",
+    email: "valentina@atelierlumen.com",
+    name: "Valentina Solís",
+    role: "owner",
+    bizId: "boutique",
+    venueName: "Atelier Lumen",
+  },
 ];
 
 export const HERO_CUSTOMER_ID = "c-001";
@@ -73,6 +123,20 @@ export interface StaffMember {
   active: boolean;
   createdAt: number;
 }
+
+export interface AttributionStats {
+  nfc: number;
+  qr: number;
+  whatsapp: number;
+  direct: number;
+}
+
+export interface BusinessAnalytics {
+  attribution: AttributionStats;
+  reviewClicks: number;
+}
+
+export type AttributionChannel = keyof AttributionStats;
 
 export interface Rules {
   venue: string;
@@ -105,6 +169,18 @@ export interface Rules {
   customCardBgUrl?: string;
   customCardTone?: "auto" | "light" | "dark";
   customStyleLabel?: string;
+  // Analítica real del negocio
+  analytics?: BusinessAnalytics;
+}
+
+export const EMPTY_ANALYTICS: BusinessAnalytics = {
+  attribution: { nfc: 0, qr: 0, whatsapp: 0, direct: 0 },
+  reviewClicks: 0,
+};
+
+export interface TxCounts {
+  stamps: number;
+  redeems: number;
 }
 
 export type TxnSource = "pos" | "card" | "admin";
@@ -122,13 +198,41 @@ interface State {
   rules: Record<BizId, Rules>;
   balances: Record<BizId, Record<string, Balance>>;
   txns: Record<BizId, Txn[]>;
+  txCounts: Record<BizId, TxCounts>;
 }
 
 export const EMPTY_BALANCE: Balance = { stamps: 0, redeemed: 0, lastVisit: 0, lastStampAt: 0 };
 
-const STORAGE_KEY = "stamply:v2";
-const AUTH_USER_KEY = "volumcards:auth_user";
-const HOUR = 3_600_000;
+const STORAGE_KEY = "stamply:v3";
+const AUTH_USER_KEY = "stamply:auth_user";
+const LEGACY_AUTH_USER_KEY = "volumcards:auth_user";
+const STAFF_KEY_PREFIX = "stamply:staff:";
+const BROADCAST_CHANNEL = "stamply_channel";
+
+function loadLocalStaff(bizId: string): StaffMember[] | undefined {
+  if (typeof window === "undefined") return undefined;
+  try {
+    const raw = localStorage.getItem(`${STAFF_KEY_PREFIX}${bizId}`);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as StaffMember[]) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function saveLocalStaff(bizId: string, staff: StaffMember[] | undefined) {
+  if (typeof window === "undefined" || !staff) return;
+  try {
+    localStorage.setItem(`${STAFF_KEY_PREFIX}${bizId}`, JSON.stringify(staff));
+  } catch {}
+}
+
+function packPublicRules(rules: Rules): string {
+  // Nunca serializar PINs de cajeros (`staff`) en el campo público `logo_url`
+  const { customLogoUrl, staff: _privateStaff, ...publicExtra } = rules;
+  return JSON.stringify({ v: 1, logo: customLogoUrl, extra: publicExtra });
+}
 
 function presetRules(p: BusinessPreset): Rules {
   return {
@@ -156,12 +260,14 @@ function seed(_now: number): State {
   const rules = {} as State["rules"];
   const balances = {} as State["balances"];
   const txns = {} as State["txns"];
+  const txCounts = {} as State["txCounts"];
   BIZ_ORDER.forEach((id) => {
     rules[id] = presetRules(BUSINESSES[id]);
     balances[id] = {};
     txns[id] = [];
+    txCounts[id] = { stamps: 0, redeems: 0 };
   });
-  return { bizId: "coffee", rules, balances, txns };
+  return { bizId: "coffee", rules, balances, txns, txCounts };
 }
 
 interface Ctx {
@@ -173,8 +279,13 @@ interface Ctx {
   balances: Record<string, Balance>;
   balanceOf: (customerId: string) => Balance;
   txns: Txn[];
+  txCounts: TxCounts;
+  analytics: BusinessAnalytics;
   setBiz: (id: BizId) => void;
-  login: (email: string, password?: string) => Promise<{ ok: boolean; needsVerification?: boolean; error?: string }>;
+  login: (
+    email: string,
+    password?: string,
+  ) => Promise<{ ok: boolean; needsVerification?: boolean; error?: string }>;
   loginWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
   resendVerification: (email: string) => Promise<{ ok: boolean; error?: string }>;
   resetPassword: (email: string) => Promise<{ ok: boolean; error?: string }>;
@@ -204,6 +315,8 @@ interface Ctx {
     opts?: { stampedBy?: string },
   ) => RedeemResult;
   updateRules: (patch: Partial<Rules>) => void;
+  trackAttribution: (channel: AttributionChannel, bizIdOverride?: BizId) => void;
+  trackReviewClick: (bizIdOverride?: BizId) => void;
   resetDemo: () => void;
 }
 
@@ -215,7 +328,7 @@ export function VolumProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<MerchantUser | null>(() => {
     if (typeof window === "undefined") return null;
     try {
-      const raw = localStorage.getItem(AUTH_USER_KEY);
+      const raw = localStorage.getItem(AUTH_USER_KEY) ?? localStorage.getItem(LEGACY_AUTH_USER_KEY);
       return raw ? (JSON.parse(raw) as MerchantUser) : null;
     } catch {
       return null;
@@ -224,23 +337,32 @@ export function VolumProvider({ children }: { children: ReactNode }) {
   const stateRef = useRef(state);
   stateRef.current = state;
 
-  // 1. Inicialización local rápida
+  // 1. Inicialización local rápida y sincronización de sesión Supabase Auth
   useEffect(() => {
     let next = seed(Date.now());
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) next = { ...next, ...(JSON.parse(raw) as State) };
+      const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem("stamply:v2");
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<State>;
+        next = {
+          ...next,
+          ...parsed,
+          txCounts: { ...next.txCounts, ...(parsed.txCounts || {}) },
+        };
+      }
     } catch {
       /* ignore corrupted storage */
     }
 
     try {
-      const authRaw = localStorage.getItem(AUTH_USER_KEY);
+      const authRaw =
+        localStorage.getItem(AUTH_USER_KEY) ?? localStorage.getItem(LEGACY_AUTH_USER_KEY);
       if (authRaw) {
         const savedUser = JSON.parse(authRaw) as MerchantUser;
         if (savedUser?.bizId) {
           next.bizId = savedUser.bizId;
           setUser(savedUser);
+          localStorage.setItem(AUTH_USER_KEY, JSON.stringify(savedUser));
         }
       }
     } catch {
@@ -250,19 +372,73 @@ export function VolumProvider({ children }: { children: ReactNode }) {
     setState(next);
     setReady(true);
 
+    // Verificar sesión activa real en Supabase Auth
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!data.session && typeof window !== "undefined") {
+          // Mantener sesión solo si Supabase confirma un usuario válido
+          return;
+        }
+        const u = data.session?.user;
+        if (u) {
+          const meta = (u.user_metadata || {}) as Record<string, any>;
+          const venueName = (meta.venueName as string) || "Mi Negocio";
+          const bizSlug =
+            (meta.bizId as BizId) ||
+            ((venueName
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/(^-|-$)/g, "") || `biz-${u.id.slice(0, 6)}`) as BizId);
+          const merchant: MerchantUser = {
+            id: u.id,
+            email: u.email || "",
+            name:
+              (meta.name as string) ||
+              (meta.full_name as string) ||
+              u.email?.split("@")[0] ||
+              "Propietario",
+            role: "owner",
+            bizId: bizSlug,
+            venueName,
+          };
+          setUser(merchant);
+          setState((s) => ({ ...s, bizId: bizSlug }));
+          try {
+            localStorage.setItem(AUTH_USER_KEY, JSON.stringify(merchant));
+          } catch {}
+        }
+      })
+      .catch(() => {});
+
     // Sincronizar sesión real de Supabase Auth (Google OAuth o correo verificado)
-    const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT") {
+        setUser(null);
+        try {
+          localStorage.removeItem(AUTH_USER_KEY);
+          localStorage.removeItem(LEGACY_AUTH_USER_KEY);
+        } catch {}
+        return;
+      }
       if (session?.user) {
         const u = session.user;
         const meta = (u.user_metadata || {}) as Record<string, any>;
         const venueName = (meta.venueName as string) || "Mi Negocio";
         const bizSlug =
           (meta.bizId as BizId) ||
-          ((venueName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || `biz-${u.id.slice(0, 6)}`) as BizId);
+          ((venueName
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/(^-|-$)/g, "") || `biz-${u.id.slice(0, 6)}`) as BizId);
         const merchant: MerchantUser = {
           id: u.id,
           email: u.email || "",
-          name: (meta.name as string) || (meta.full_name as string) || u.email?.split("@")[0] || "Propietario",
+          name:
+            (meta.name as string) ||
+            (meta.full_name as string) ||
+            u.email?.split("@")[0] ||
+            "Propietario",
           role: "owner",
           bizId: bizSlug,
           venueName,
@@ -304,6 +480,14 @@ export function VolumProvider({ children }: { children: ReactNode }) {
             customLogoUrl = data.logo_url;
           }
 
+          const localStaff = loadLocalStaff(state.bizId);
+          // Limpiar staff legado si aún venía en `extra` y moverlo al almacenamiento local privado
+          const legacyStaff = Array.isArray(extra.staff) ? extra.staff : undefined;
+          if (legacyStaff && !localStaff) {
+            saveLocalStaff(state.bizId, legacyStaff);
+          }
+          const { staff: _ignoredStaff, ...publicExtra } = extra;
+
           setState((s) => ({
             ...s,
             rules: {
@@ -317,9 +501,12 @@ export function VolumProvider({ children }: { children: ReactNode }) {
                   reward: "Premio de Fidelidad",
                   placeId: "",
                 }),
-                ...extra,
+                ...publicExtra,
+                staff: localStaff ?? s.rules[state.bizId]?.staff ?? legacyStaff,
                 venue: data.venue || s.rules[state.bizId]?.venue || "Mi Negocio",
-                goal: ([5, 6, 8, 10].includes(Number(data.goal)) ? Number(data.goal) : 8) as StampGoal,
+                goal: ([5, 6, 8, 10].includes(Number(data.goal))
+                  ? Number(data.goal)
+                  : 8) as StampGoal,
                 unit: data.unit || s.rules[state.bizId]?.unit || "Consumo",
                 unitPlural: data.unit_plural || s.rules[state.bizId]?.unitPlural || "Consumos",
                 reward: data.reward || s.rules[state.bizId]?.reward || "Premio de Fidelidad",
@@ -362,22 +549,22 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => {});
 
-    // B. Cargar transacciones recientes desde Supabase
+    // B. Cargar transacciones recientes (hasta 200) y conteos exactos desde Supabase
     supabase
       .from("transactions")
       .select("*")
       .eq("biz_id", state.bizId)
       .order("at", { ascending: false })
-      .limit(40)
+      .limit(200)
       .then(({ data, error }) => {
-        if (!error && data && data.length > 0) {
+        if (!error && data) {
           const loadedTxns: Txn[] = data.map((row: any) => ({
             id: row.id,
             customerId: row.customer_id,
             kind: row.kind,
             at: Number(row.at) || Date.now(),
             source: row.source || "pos",
-            cashier: row.cashier,
+            stampedBy: row.cashier || undefined,
           }));
           setState((s) => ({
             ...s,
@@ -390,9 +577,37 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => {});
 
-    // C. Suscripción Realtime por WebSockets (Cuando la PC sella, el CELULAR recibe el cambio al instante)
+    Promise.all([
+      supabase
+        .from("transactions")
+        .select("id", { count: "exact", head: true })
+        .eq("biz_id", state.bizId)
+        .eq("kind", "stamp"),
+      supabase
+        .from("transactions")
+        .select("id", { count: "exact", head: true })
+        .eq("biz_id", state.bizId)
+        .eq("kind", "redeem"),
+    ])
+      .then(([stampsRes, redeemsRes]) => {
+        if (!stampsRes.error && !redeemsRes.error) {
+          setState((s) => ({
+            ...s,
+            txCounts: {
+              ...s.txCounts,
+              [state.bizId]: {
+                stamps: stampsRes.count ?? 0,
+                redeems: redeemsRes.count ?? 0,
+              },
+            },
+          }));
+        }
+      })
+      .catch(() => {});
+
+    // C. Suscripción Realtime por WebSockets (única fuente de verdad multi-dispositivo)
     const channel = supabase
-      .channel(`rt_volum_${state.bizId}`)
+      .channel(`rt_stamply_${state.bizId}`)
       .on(
         "postgres_changes",
         {
@@ -419,7 +634,7 @@ export function VolumProvider({ children }: { children: ReactNode }) {
               },
             },
           }));
-        }
+        },
       )
       .on(
         "postgres_changes",
@@ -438,16 +653,33 @@ export function VolumProvider({ children }: { children: ReactNode }) {
             kind: row.kind,
             at: Number(row.at) || Date.now(),
             source: row.source || "pos",
-            cashier: row.cashier,
+            stampedBy: row.cashier || undefined,
           };
-          setState((s) => ({
-            ...s,
-            txns: {
-              ...s.txns,
-              [state.bizId]: [newTxn, ...(s.txns[state.bizId] || []).filter((t) => t.id !== newTxn.id)].slice(0, 40),
-            },
-          }));
-        }
+          setState((s) => {
+            const existing = s.txns[state.bizId] || [];
+            const alreadyPresent = existing.some((t) => t.id === newTxn.id);
+            const prevCounts = s.txCounts[state.bizId] ?? { stamps: 0, redeems: 0 };
+            return {
+              ...s,
+              txns: {
+                ...s.txns,
+                [state.bizId]: [newTxn, ...existing.filter((t) => t.id !== newTxn.id)].slice(
+                  0,
+                  200,
+                ),
+              },
+              txCounts: alreadyPresent
+                ? s.txCounts
+                : {
+                    ...s.txCounts,
+                    [state.bizId]: {
+                      stamps: prevCounts.stamps + (newTxn.kind === "stamp" ? 1 : 0),
+                      redeems: prevCounts.redeems + (newTxn.kind === "redeem" ? 1 : 0),
+                    },
+                  },
+            };
+          });
+        },
       )
       .subscribe();
 
@@ -456,113 +688,10 @@ export function VolumProvider({ children }: { children: ReactNode }) {
     };
   }, [state.bizId]);
 
-  // 3. Sincronización con el Backend persistente al cargar o cambiar de comercio
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    fetch(`/api/state?bizId=${state.bizId}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.ok && data.state) {
-          setState((s) => ({
-            ...s,
-            rules: { ...s.rules, [data.state.bizId]: data.state.rules },
-            balances: { ...s.balances, [data.state.bizId]: data.state.balances },
-            txns: { ...s.txns, [data.state.bizId]: data.state.txns },
-          }));
-        }
-      })
-      .catch(() => {
-        // En caso de estar offline, se mantiene en memoria/localStorage
-      });
-  }, [state.bizId]);
-
-  // 3. Suscripción Server-Sent Events (SSE) para actualizaciones en vivo entre dispositivos
-  useEffect(() => {
-    if (typeof window === "undefined" || !window.EventSource) return;
-
-    let es: EventSource | null = null;
-    try {
-      es = new EventSource(`/api/events?bizId=${state.bizId}`);
-
-      es.addEventListener("stamp", (e) => {
-        try {
-          const payload = JSON.parse(e.data) as {
-            bizId: BizId;
-            customerId: string;
-            balance: Balance;
-            txn: Txn;
-          };
-          setState((s) => ({
-            ...s,
-            balances: {
-              ...s.balances,
-              [payload.bizId]: {
-                ...s.balances[payload.bizId],
-                [payload.customerId]: payload.balance,
-              },
-            },
-            txns: {
-              ...s.txns,
-              [payload.bizId]: [payload.txn, ...(s.txns[payload.bizId] || [])].slice(0, 40),
-            },
-          }));
-        } catch {
-          // ignore stream parse error
-        }
-      });
-
-      es.addEventListener("redeem", (e) => {
-        try {
-          const payload = JSON.parse(e.data) as {
-            bizId: BizId;
-            customerId: string;
-            balance: Balance;
-            txn: Txn;
-          };
-          setState((s) => ({
-            ...s,
-            balances: {
-              ...s.balances,
-              [payload.bizId]: {
-                ...s.balances[payload.bizId],
-                [payload.customerId]: payload.balance,
-              },
-            },
-            txns: {
-              ...s.txns,
-              [payload.bizId]: [payload.txn, ...(s.txns[payload.bizId] || [])].slice(0, 40),
-            },
-          }));
-        } catch {
-          // ignore stream parse error
-        }
-      });
-
-      es.addEventListener("rules_updated", (e) => {
-        try {
-          const payload = JSON.parse(e.data) as { bizId: BizId; rules: Rules };
-          setState((s) => ({
-            ...s,
-            rules: { ...s.rules, [payload.bizId]: payload.rules },
-          }));
-        } catch {
-          // ignore
-        }
-      });
-    } catch {
-      // EventSource no disponible
-    }
-
-    return () => {
-      es?.close();
-    };
-  }, [state.bizId]);
-
-  // 4. Sincronización instantánea entre pestañas del mismo navegador (BroadcastChannel)
+  // 3. Sincronización instantánea entre pestañas del mismo navegador (BroadcastChannel)
   useEffect(() => {
     if (typeof window === "undefined" || !("BroadcastChannel" in window)) return;
-    const channel = new BroadcastChannel("volumcards_channel");
+    const channel = new BroadcastChannel(BROADCAST_CHANNEL);
 
     channel.onmessage = (event) => {
       const data = event.data;
@@ -583,7 +712,10 @@ export function VolumProvider({ children }: { children: ReactNode }) {
             txns: data.txn
               ? {
                   ...s.txns,
-                  [data.bizId]: [data.txn, ...(s.txns[data.bizId] || [])].slice(0, 40),
+                  [data.bizId]: [
+                    data.txn,
+                    ...(s.txns[data.bizId] || []).filter((t) => t.id !== data.txn.id),
+                  ].slice(0, 200),
                 }
               : s.txns,
           };
@@ -601,38 +733,6 @@ export function VolumProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // 5. Polling inteligente de respaldo para entornos serverless (cada 3.5s si la pestaña está visible)
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    const interval = setInterval(() => {
-      if (document.visibilityState !== "visible") return;
-
-      fetch(`/api/state?bizId=${state.bizId}`)
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (data?.ok && data.state) {
-            setState((s) => {
-              const currentB = s.balances[data.state.bizId] || {};
-              const incomingB = data.state.balances || {};
-              const isDiff = JSON.stringify(currentB) !== JSON.stringify(incomingB);
-              if (!isDiff) return s;
-
-              return {
-                ...s,
-                rules: { ...s.rules, [data.state.bizId]: data.state.rules },
-                balances: { ...s.balances, [data.state.bizId]: data.state.balances },
-                txns: { ...s.txns, [data.state.bizId]: data.state.txns },
-              };
-            });
-          }
-        })
-        .catch(() => {});
-    }, 3500);
-
-    return () => clearInterval(interval);
-  }, [state.bizId]);
-
   useEffect(() => {
     if (!ready) return;
     try {
@@ -649,7 +749,10 @@ export function VolumProvider({ children }: { children: ReactNode }) {
   const setBiz = useCallback((id: BizId) => setState((s) => ({ ...s, bizId: id })), []);
 
   const pushTxn = (s: State, t: Omit<Txn, "id" | "at">, at: number): Txn[] =>
-    [{ ...t, id: `${at}-${Math.random().toString(36).slice(2, 7)}`, at }, ...(s.txns[s.bizId] || [])].slice(0, 40);
+    [
+      { ...t, id: `${at}-${Math.random().toString(36).slice(2, 7)}`, at },
+      ...(s.txns[s.bizId] || []),
+    ].slice(0, 200);
 
   const stamp = useCallback<Ctx["stamp"]>((customerId, source, opts) => {
     const s = stateRef.current;
@@ -657,7 +760,8 @@ export function VolumProvider({ children }: { children: ReactNode }) {
     const b = s.balances[s.bizId]?.[customerId] ?? EMPTY_BALANCE;
     const activeRules = s.rules[s.bizId];
     const goal = activeRules?.goal ?? 8;
-    const doubleToday = opts?.autoDouble !== false && isDoubleStampDay(activeRules?.doubleStampDays, now);
+    const doubleToday =
+      opts?.autoDouble !== false && isDoubleStampDay(activeRules?.doubleStampDays, now);
     const count = opts?.count ?? (doubleToday ? 2 : 1);
     const res = addStamp(b, goal, now, {
       enforceCooldown: opts?.enforceCooldown,
@@ -665,21 +769,30 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       milestoneAt: activeRules?.milestoneAt,
     });
     if (res.ok) {
+      const cashierName = opts?.stampedBy || "Caja Principal";
+      const prevCounts = s.txCounts[s.bizId] ?? { stamps: 0, redeems: 0 };
       const next: State = {
         ...s,
-        balances: { ...s.balances, [s.bizId]: { ...(s.balances[s.bizId] || {}), [customerId]: res.balance } },
+        balances: {
+          ...s.balances,
+          [s.bizId]: { ...(s.balances[s.bizId] || {}), [customerId]: res.balance },
+        },
         txns: {
           ...s.txns,
-          [s.bizId]: pushTxn(s, { customerId, kind: "stamp", source, stampedBy: opts?.stampedBy }, now),
+          [s.bizId]: pushTxn(s, { customerId, kind: "stamp", source, stampedBy: cashierName }, now),
+        },
+        txCounts: {
+          ...s.txCounts,
+          [s.bizId]: { ...prevCounts, stamps: prevCounts.stamps + 1 },
         },
       };
       stateRef.current = next;
       setState(next);
 
-      // Broadcast a otras pestañas
+      // Broadcast a otras pestañas del mismo navegador
       if (typeof window !== "undefined" && "BroadcastChannel" in window) {
         try {
-          const channel = new BroadcastChannel("volumcards_channel");
+          const channel = new BroadcastChannel(BROADCAST_CHANNEL);
           channel.postMessage({
             type: "stamp",
             bizId: s.bizId,
@@ -691,21 +804,8 @@ export function VolumProvider({ children }: { children: ReactNode }) {
         } catch {}
       }
 
-      // Despachar al backend persistente
+      // Persistir en Supabase (única fuente de verdad multi-dispositivo)
       if (typeof window !== "undefined") {
-        fetch("/api/pos/stamp", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            bizId: s.bizId,
-            customerId,
-            source,
-            enforceCooldown: opts?.enforceCooldown,
-            stampedBy: opts?.stampedBy,
-          }),
-        }).catch(() => {});
-
-        // Sincronizar en tiempo real con Supabase (para que el celular del cliente lo vea al instante)
         try {
           supabase
             .from("balances")
@@ -730,7 +830,7 @@ export function VolumProvider({ children }: { children: ReactNode }) {
                 customer_id: customerId,
                 kind: "stamp",
                 source,
-                cashier: "Caja Principal",
+                cashier: cashierName,
                 at: txnItem.at,
               })
               .then(() => {});
@@ -790,12 +890,25 @@ export function VolumProvider({ children }: { children: ReactNode }) {
     const goal = s.rules[s.bizId]?.goal ?? 8;
     const res = redeem(b, goal, now);
     if (res.ok) {
+      const cashierName = opts?.stampedBy || "Caja Principal";
+      const prevCounts = s.txCounts[s.bizId] ?? { stamps: 0, redeems: 0 };
       const next: State = {
         ...s,
-        balances: { ...s.balances, [s.bizId]: { ...(s.balances[s.bizId] || {}), [customerId]: res.balance } },
+        balances: {
+          ...s.balances,
+          [s.bizId]: { ...(s.balances[s.bizId] || {}), [customerId]: res.balance },
+        },
         txns: {
           ...s.txns,
-          [s.bizId]: pushTxn(s, { customerId, kind: "redeem", source, stampedBy: opts?.stampedBy }, now),
+          [s.bizId]: pushTxn(
+            s,
+            { customerId, kind: "redeem", source, stampedBy: cashierName },
+            now,
+          ),
+        },
+        txCounts: {
+          ...s.txCounts,
+          [s.bizId]: { ...prevCounts, redeems: prevCounts.redeems + 1 },
         },
       };
       stateRef.current = next;
@@ -804,7 +917,7 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       // Broadcast a otras pestañas
       if (typeof window !== "undefined" && "BroadcastChannel" in window) {
         try {
-          const channel = new BroadcastChannel("volumcards_channel");
+          const channel = new BroadcastChannel(BROADCAST_CHANNEL);
           channel.postMessage({
             type: "redeem",
             bizId: s.bizId,
@@ -816,20 +929,8 @@ export function VolumProvider({ children }: { children: ReactNode }) {
         } catch {}
       }
 
-      // Despachar al backend persistente
+      // Persistir en Supabase (única fuente de verdad)
       if (typeof window !== "undefined") {
-        fetch("/api/pos/redeem", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            bizId: s.bizId,
-            customerId,
-            source,
-            stampedBy: opts?.stampedBy,
-          }),
-        }).catch(() => {});
-
-        // Sincronizar en tiempo real con Supabase
         try {
           supabase
             .from("balances")
@@ -854,7 +955,7 @@ export function VolumProvider({ children }: { children: ReactNode }) {
                 customer_id: customerId,
                 kind: "redeem",
                 source,
-                cashier: "Caja Principal",
+                cashier: cashierName,
                 at: txnItem.at,
               })
               .then(() => {});
@@ -884,20 +985,14 @@ export function VolumProvider({ children }: { children: ReactNode }) {
         ]),
       );
 
-      // Despachar al backend persistente y a Supabase businesses
-      if (typeof window !== "undefined") {
-        fetch("/api/admin/rules", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            bizId: s.bizId,
-            patch,
-          }),
-        }).catch(() => {});
+      // Guardar PINs de cajeros únicamente en almacenamiento privado del propietario (nunca en logo_url público)
+      if (patch.staff !== undefined) {
+        saveLocalStaff(s.bizId, rules.staff);
+      }
 
+      // Persistir reglas públicas en Supabase
+      if (typeof window !== "undefined") {
         try {
-          const { customLogoUrl, ...rest } = rules;
-          const packed = JSON.stringify({ v: 1, logo: customLogoUrl, extra: rest });
           supabase
             .from("businesses")
             .upsert({
@@ -908,10 +1003,18 @@ export function VolumProvider({ children }: { children: ReactNode }) {
               unit_plural: rules.unitPlural,
               reward: rules.reward,
               place_id: rules.placeId || null,
-              logo_url: packed,
+              logo_url: packPublicRules(rules),
             })
             .then(() => {});
         } catch {}
+
+        if ("BroadcastChannel" in window) {
+          try {
+            const channel = new BroadcastChannel(BROADCAST_CHANNEL);
+            channel.postMessage({ type: "rules_updated", bizId: s.bizId, rules });
+            channel.close();
+          } catch {}
+        }
       }
 
       return {
@@ -922,102 +1025,145 @@ export function VolumProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const trackAttribution = useCallback((channel: AttributionChannel, bizIdOverride?: BizId) => {
+    setState((s) => {
+      const targetBiz = bizIdOverride ?? s.bizId;
+      const current = s.rules[targetBiz];
+      if (!current) return s;
+      const prev = current.analytics ?? EMPTY_ANALYTICS;
+      const nextAnalytics: BusinessAnalytics = {
+        ...prev,
+        attribution: {
+          ...prev.attribution,
+          [channel]: (prev.attribution[channel] || 0) + 1,
+        },
+      };
+      const updatedRules: Rules = { ...current, analytics: nextAnalytics };
+      if (typeof window !== "undefined") {
+        try {
+          supabase
+            .from("businesses")
+            .upsert({
+              id: targetBiz,
+              venue: updatedRules.venue,
+              goal: updatedRules.goal,
+              unit: updatedRules.unit,
+              unit_plural: updatedRules.unitPlural,
+              reward: updatedRules.reward,
+              place_id: updatedRules.placeId || null,
+              logo_url: packPublicRules(updatedRules),
+            })
+            .then(() => {});
+        } catch {}
+      }
+      return {
+        ...s,
+        rules: { ...s.rules, [targetBiz]: updatedRules },
+      };
+    });
+  }, []);
+
+  const trackReviewClick = useCallback((bizIdOverride?: BizId) => {
+    setState((s) => {
+      const targetBiz = bizIdOverride ?? s.bizId;
+      const current = s.rules[targetBiz];
+      if (!current) return s;
+      const prev = current.analytics ?? EMPTY_ANALYTICS;
+      const nextAnalytics: BusinessAnalytics = {
+        ...prev,
+        reviewClicks: (prev.reviewClicks || 0) + 1,
+      };
+      const updatedRules: Rules = { ...current, analytics: nextAnalytics };
+      if (typeof window !== "undefined") {
+        try {
+          supabase
+            .from("businesses")
+            .upsert({
+              id: targetBiz,
+              venue: updatedRules.venue,
+              goal: updatedRules.goal,
+              unit: updatedRules.unit,
+              unit_plural: updatedRules.unitPlural,
+              reward: updatedRules.reward,
+              place_id: updatedRules.placeId || null,
+              logo_url: packPublicRules(updatedRules),
+            })
+            .then(() => {});
+        } catch {}
+      }
+      return {
+        ...s,
+        rules: { ...s.rules, [targetBiz]: updatedRules },
+      };
+    });
+  }, []);
+
   const resetDemo = useCallback(() => {
     setState((s) => ({ ...seed(Date.now()), bizId: s.bizId }));
   }, []);
 
   const login = useCallback(async (email: string, password?: string) => {
     const cleanEmail = email.trim().toLowerCase();
-
-    // 1. Autenticación real con Supabase Auth (si hay contraseña)
-    if (password) {
-      try {
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email: cleanEmail,
-          password,
-        });
-        if (error) {
-          const msg = error.message.toLowerCase();
-          if (msg.includes("email not confirmed")) {
-            return {
-              ok: false,
-              needsVerification: true,
-              error: "Tu correo aún no ha sido verificado. Revisa tu bandeja de entrada o reenvía el enlace.",
-            };
-          }
-        } else if (data.user) {
-          const meta = (data.user.user_metadata || {}) as Record<string, any>;
-          const venueName = (meta.venueName as string) || "Mi Negocio";
-          const bizSlug = (meta.bizId as BizId) || "coffee";
-          const merchant: MerchantUser = {
-            id: data.user.id,
-            email: data.user.email || cleanEmail,
-            name: (meta.name as string) || (meta.full_name as string) || "Propietario",
-            role: "owner",
-            bizId: bizSlug,
-            venueName,
-          };
-          setUser(merchant);
-          setState((s) => ({ ...s, bizId: bizSlug }));
-          if (typeof window !== "undefined") {
-            localStorage.setItem(AUTH_USER_KEY, JSON.stringify(merchant));
-          }
-          return { ok: true };
-        }
-      } catch {
-        // Sin conexión a Supabase: intentar respaldo local
-      }
+    if (!cleanEmail || !password?.trim()) {
+      return { ok: false, error: "Ingresa tu correo electrónico y contraseña." };
     }
 
-    // 2. Intentar autenticar contra el backend si está disponible
     try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password: password.trim(),
       });
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.ok && data.merchant) {
-          setUser(data.merchant);
-          setState((s) => ({ ...s, bizId: data.merchant.bizId }));
-          if (typeof window !== "undefined") {
-            localStorage.setItem(AUTH_USER_KEY, JSON.stringify(data.merchant));
-          }
-          return { ok: true };
+      if (error) {
+        const msg = error.message.toLowerCase();
+        if (msg.includes("email not confirmed")) {
+          return {
+            ok: false,
+            needsVerification: true,
+            error:
+              "Tu correo aún no ha sido verificado. Revisa tu bandeja de entrada o reenvía el enlace.",
+          };
         }
+        return { ok: false, error: "Correo o contraseña incorrectos." };
+      }
+
+      if (data.user) {
+        const meta = (data.user.user_metadata || {}) as Record<string, any>;
+        const venueName = (meta.venueName as string) || "Mi Negocio";
+        const bizSlug =
+          (meta.bizId as BizId) ||
+          ((venueName
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/(^-|-$)/g, "") || `biz-${data.user.id.slice(0, 6)}`) as BizId);
+        const merchant: MerchantUser = {
+          id: data.user.id,
+          email: data.user.email || cleanEmail,
+          name: (meta.name as string) || (meta.full_name as string) || "Propietario",
+          role: "owner",
+          bizId: bizSlug,
+          venueName,
+        };
+        setUser(merchant);
+        setState((s) => ({ ...s, bizId: bizSlug }));
+        if (typeof window !== "undefined") {
+          localStorage.setItem(AUTH_USER_KEY, JSON.stringify(merchant));
+        }
+        return { ok: true };
       }
     } catch {
-      // Backend no disponible o offline: pasamos al fallback local
+      return {
+        ok: false,
+        error: "No pudimos conectar con el servidor de autenticación. Intenta de nuevo.",
+      };
     }
 
-    // 3. Fallback local: buscar en comercios de demostración o registrados localmente
-    const allMerchants = [...FALLBACK_MERCHANTS];
-    try {
-      if (typeof window !== "undefined") {
-        const saved = localStorage.getItem("volumcards:custom_merchants");
-        if (saved) {
-          allMerchants.push(...(JSON.parse(saved) as MerchantUser[]));
-        }
-      }
-    } catch {}
-
-    const found = allMerchants.find((m) => m.email.toLowerCase() === cleanEmail);
-    if (found) {
-      setUser(found);
-      setState((s) => ({ ...s, bizId: found.bizId }));
-      if (typeof window !== "undefined") {
-        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(found));
-      }
-      return { ok: true };
-    }
-
-    return { ok: false, error: "Correo o contraseña incorrectos, o la cuenta aún no existe." };
+    return { ok: false, error: "Correo o contraseña incorrectos." };
   }, []);
 
   const loginWithGoogle = useCallback(async () => {
     try {
-      const redirectTo = typeof window !== "undefined" ? `${window.location.origin}/login` : undefined;
+      const redirectTo =
+        typeof window !== "undefined" ? `${window.location.origin}/login` : undefined;
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: { redirectTo },
@@ -1031,7 +1177,8 @@ export function VolumProvider({ children }: { children: ReactNode }) {
 
   const resendVerification = useCallback(async (email: string) => {
     try {
-      const redirectTo = typeof window !== "undefined" ? `${window.location.origin}/login` : undefined;
+      const redirectTo =
+        typeof window !== "undefined" ? `${window.location.origin}/login` : undefined;
       const { error } = await supabase.auth.resend({
         type: "signup",
         email: email.trim().toLowerCase(),
@@ -1046,7 +1193,8 @@ export function VolumProvider({ children }: { children: ReactNode }) {
 
   const resetPassword = useCallback(async (email: string) => {
     try {
-      const redirectTo = typeof window !== "undefined" ? `${window.location.origin}/login` : undefined;
+      const redirectTo =
+        typeof window !== "undefined" ? `${window.location.origin}/login` : undefined;
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
         redirectTo,
       });
@@ -1062,6 +1210,8 @@ export function VolumProvider({ children }: { children: ReactNode }) {
     supabase.auth.signOut().catch(() => {});
     if (typeof window !== "undefined") {
       localStorage.removeItem(AUTH_USER_KEY);
+      localStorage.removeItem(LEGACY_AUTH_USER_KEY);
+      sessionStorage.removeItem("stamply:pos_cashier");
     }
   }, []);
 
@@ -1079,18 +1229,26 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       goal: StampGoal;
       placeId?: string;
     }) => {
-      let registeredMerchant: MerchantUser | null = null;
-      let registeredRules: Rules | null = null;
-      let needsVerification = false;
       const cleanEmail = input.email.trim().toLowerCase();
-      const slug = (input.venue.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || `biz-${Date.now()}`) as BizId;
+      if (!input.password || input.password.trim().length < 6) {
+        return { ok: false, error: "La contraseña debe tener al menos 6 caracteres." };
+      }
 
-      // 0. Registro real en Supabase Auth con verificación de correo y prevención de duplicados
+      const baseSlug =
+        input.venue
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/(^-|-$)/g, "") || `biz-${Date.now()}`;
+      const slug = `${baseSlug}-${Math.random().toString(36).slice(2, 6)}` as BizId;
+      let needsVerification = false;
+      let userId = `m-${Date.now().toString(36)}`;
+
       try {
-        const redirectTo = typeof window !== "undefined" ? `${window.location.origin}/login` : undefined;
+        const redirectTo =
+          typeof window !== "undefined" ? `${window.location.origin}/login` : undefined;
         const { data: authData, error: authErr } = await supabase.auth.signUp({
           email: cleanEmail,
-          password: input.password || `Stmp-${Date.now()}!`,
+          password: input.password.trim(),
           options: {
             emailRedirectTo: redirectTo,
             data: {
@@ -1104,105 +1262,76 @@ export function VolumProvider({ children }: { children: ReactNode }) {
         if (authErr) {
           const msg = authErr.message.toLowerCase();
           if (msg.includes("already registered") || msg.includes("already exists")) {
-            return { ok: false, error: "Este correo ya está registrado. Inicia sesión o recupera tu contraseña." };
+            return {
+              ok: false,
+              error: "Este correo ya está registrado. Inicia sesión o recupera tu contraseña.",
+            };
           }
-        } else if (authData.user) {
+          return { ok: false, error: authErr.message || "No se pudo crear la cuenta." };
+        }
+        if (authData.user) {
           if (Array.isArray(authData.user.identities) && authData.user.identities.length === 0) {
-            return { ok: false, error: "Este correo ya está registrado. Inicia sesión para continuar." };
+            return {
+              ok: false,
+              error: "Este correo ya está registrado. Inicia sesión para continuar.",
+            };
           }
+          userId = authData.user.id;
           if (!authData.session) {
             needsVerification = true;
           }
         }
       } catch {
-        // Si Supabase Auth no está disponible, continuamos con el respaldo local
-      }
-
-      // 1. Intentar con el backend persistente
-      try {
-        const res = await fetch("/api/auth/register", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(input),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data?.ok && data.merchant) {
-            registeredMerchant = data.merchant;
-            registeredRules = data.business?.rules;
-          }
-        }
-      } catch {
-        // Modo offline / serverless sin API
-      }
-
-      // 2. Fallback local: registrar en memoria y localStorage si no hubo backend
-      if (!registeredMerchant) {
-        registeredMerchant = {
-          id: `m-${Date.now().toString(36)}`,
-          email: input.email.trim().toLowerCase(),
-          name: input.name || "Propietario",
-          role: "owner",
-          bizId: slug,
-          venueName: input.venue,
+        return {
+          ok: false,
+          error: "No pudimos conectar con el servidor de registro. Intenta de nuevo.",
         };
-        registeredRules = {
-          venue: input.venue,
-          goal: input.goal,
-          unit: input.unit,
-          unitPlural: input.unitPlural,
-          reward: input.reward,
-          placeId: input.placeId || `ChIJ-${slug}`,
-        };
-
-        // Guardar en custom_merchants
-        try {
-          if (typeof window !== "undefined") {
-            const saved = JSON.parse(localStorage.getItem("volumcards:custom_merchants") || "[]") as MerchantUser[];
-            saved.push(registeredMerchant);
-            localStorage.setItem("volumcards:custom_merchants", JSON.stringify(saved));
-          }
-        } catch {}
       }
 
-      const newBizId = registeredMerchant.bizId;
-      const finalRules: Rules = registeredRules ?? {
+      const registeredMerchant: MerchantUser = {
+        id: userId,
+        email: cleanEmail,
+        name: input.name || "Propietario",
+        role: "owner",
+        bizId: slug,
+        venueName: input.venue,
+      };
+
+      const finalRules: Rules = {
         venue: input.venue,
         goal: input.goal,
         unit: input.unit,
         unitPlural: input.unitPlural,
         reward: input.reward,
-        placeId: input.placeId || `ChIJ-${newBizId}`,
+        placeId: input.placeId || "",
         welcomeStamps: 1,
         city: input.city,
         about: `${input.venue} — ${input.category} en ${input.city}.`,
         showWatermark: true,
+        analytics: EMPTY_ANALYTICS,
       };
 
       try {
-        const { customLogoUrl, ...rest } = finalRules;
-        supabase
-          .from("businesses")
-          .upsert({
-            id: newBizId,
-            venue: finalRules.venue,
-            category: input.category,
-            goal: finalRules.goal,
-            unit: finalRules.unit,
-            unit_plural: finalRules.unitPlural,
-            reward: finalRules.reward,
-            place_id: finalRules.placeId || null,
-            logo_url: JSON.stringify({ v: 1, logo: customLogoUrl, extra: rest }),
-          })
-          .then(() => {});
+        await supabase.from("businesses").upsert({
+          id: slug,
+          venue: finalRules.venue,
+          category: input.category,
+          goal: finalRules.goal,
+          unit: finalRules.unit,
+          unit_plural: finalRules.unitPlural,
+          reward: finalRules.reward,
+          place_id: finalRules.placeId || null,
+          logo_url: packPublicRules(finalRules),
+        });
       } catch {}
 
       setState((s) => ({
         ...s,
-        bizId: newBizId,
-        rules: { ...s.rules, [newBizId]: finalRules },
-        balances: { ...s.balances, [newBizId]: {} },
-        txns: { ...s.txns, [newBizId]: [] },
+        bizId: slug,
+        rules: { ...s.rules, [slug]: finalRules },
+        balances: { ...s.balances, [slug]: {} },
+        txns: { ...s.txns, [slug]: [] },
+        txCounts: { ...s.txCounts, [slug]: { stamps: 0, redeems: 0 } },
       }));
 
       if (!needsVerification) {
@@ -1223,12 +1352,16 @@ export function VolumProvider({ children }: { children: ReactNode }) {
     unit: "Consumo",
     unitPlural: "Consumos",
     reward: "1 Premio de Fidelidad",
-    placeId: `ChIJ-${state.bizId}`,
+    placeId: "",
   };
 
   const currentBalances = state.balances[state.bizId] ?? {};
-
   const currentTxns = state.txns[state.bizId] ?? [];
+  const currentTxCounts = state.txCounts[state.bizId] ?? {
+    stamps: currentTxns.filter((t) => t.kind === "stamp").length,
+    redeems: currentTxns.filter((t) => t.kind === "redeem").length,
+  };
+  const currentAnalytics = currentRules.analytics ?? EMPTY_ANALYTICS;
   const currentPreset = getBusinessPreset(state.bizId, currentRules, user?.venueName);
 
   const value = useMemo<Ctx>(
@@ -1241,6 +1374,8 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       balances: currentBalances,
       balanceOf: (id: string) => currentBalances[id] ?? EMPTY_BALANCE,
       txns: currentTxns,
+      txCounts: currentTxCounts,
+      analytics: currentAnalytics,
       setBiz,
       login,
       loginWithGoogle,
@@ -1252,6 +1387,8 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       grantWelcomeStamps,
       redeemReward,
       updateRules,
+      trackAttribution,
+      trackReviewClick,
       resetDemo,
     }),
     [
@@ -1262,6 +1399,8 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       currentRules,
       currentBalances,
       currentTxns,
+      currentTxCounts,
+      currentAnalytics,
       setBiz,
       login,
       loginWithGoogle,
@@ -1273,6 +1412,8 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       grantWelcomeStamps,
       redeemReward,
       updateRules,
+      trackAttribution,
+      trackReviewClick,
       resetDemo,
     ],
   );
@@ -1286,14 +1427,18 @@ export function useVolum() {
   return ctx;
 }
 
-export const CUSTOM_CUSTOMERS_KEY = "volumcards:custom_customers";
-export const CUSTOMER_PROFILE_KEY = "volumcards:customer_profile";
+export const CUSTOM_CUSTOMERS_KEY = "stamply:custom_customers";
+export const CUSTOMER_PROFILE_KEY = "stamply:customer_profile";
+const LEGACY_CUSTOM_CUSTOMERS_KEY = "volumcards:custom_customers";
+const LEGACY_CUSTOMER_PROFILE_KEY = "volumcards:customer_profile";
 
 export function getAllCustomers(): Customer[] {
   let custom: Customer[] = [];
   if (typeof window !== "undefined") {
     try {
-      const raw = localStorage.getItem(CUSTOM_CUSTOMERS_KEY);
+      const raw =
+        localStorage.getItem(CUSTOM_CUSTOMERS_KEY) ??
+        localStorage.getItem(LEGACY_CUSTOM_CUSTOMERS_KEY);
       if (raw) custom = JSON.parse(raw);
     } catch {}
   }
@@ -1303,7 +1448,9 @@ export function getAllCustomers(): Customer[] {
 export function getStoredCustomerProfile(): Customer | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = localStorage.getItem(CUSTOMER_PROFILE_KEY);
+    const raw =
+      localStorage.getItem(CUSTOMER_PROFILE_KEY) ??
+      localStorage.getItem(LEGACY_CUSTOMER_PROFILE_KEY);
     return raw ? (JSON.parse(raw) as Customer) : null;
   } catch {
     return null;
@@ -1387,7 +1534,7 @@ export function ago(ts: number, now: number | null) {
 }
 
 export function passSerial(bizId: BizId, customerId: string) {
-  return `VC-${bizId.slice(0, 3).toUpperCase()}-${customerId.replace("c-", "")}7`;
+  return `ST-${bizId.slice(0, 3).toUpperCase()}-${customerId.replace("c-", "")}7`;
 }
 
 export function getWhatsAppLoyaltyUrl(params: {
@@ -1403,8 +1550,8 @@ export function getWhatsAppLoyaltyUrl(params: {
   const cleanPhone = params.phone.replace(/[^0-9]/g, "");
   const isTargetComplete = params.stamps >= params.goal;
   const remaining = Math.max(0, params.goal - params.stamps);
-  const origin = typeof window !== "undefined" ? window.location.origin : "https://volumcards.com";
-  const url = params.cardUrl || `${origin}/card`;
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://stamply.app";
+  const url = params.cardUrl || `${origin}/card?src=wa`;
 
   const text = isTargetComplete
     ? `🎉 *¡Felicidades, ${params.customerName}!* Tu tarjeta de lealtad en *${params.venue}* está COMPLETA (${params.stamps}/${params.goal} ${params.unitPlural}).\n\n🏆 *¡Has ganado: ${params.reward}!*\nPresenta tu tarjeta en tu próxima visita para canjear tu premio.\n\n📲 Ver tarjeta en vivo:\n${url}`
@@ -1424,8 +1571,8 @@ export function getWhatsAppReactivationUrl(params: {
   cardUrl?: string;
 }): string {
   const cleanPhone = params.phone.replace(/[^0-9]/g, "");
-  const origin = typeof window !== "undefined" ? window.location.origin : "https://volumcards.com";
-  const url = params.cardUrl || `${origin}/card`;
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://stamply.app";
+  const url = params.cardUrl || `${origin}/card?src=wa`;
 
   const text = `👋 *¡Hola ${params.customerName}!* Te extrañamos en *${params.venue}*.\n\nTienes *${params.stamps} sellos* acumulados esperando por ti. ¡Visítanos pronto para completar tu tarjeta y llevarte tu *${params.reward}* 🎁!\n\n📲 Consulta tus sellos aquí:\n${url}`;
   return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`;

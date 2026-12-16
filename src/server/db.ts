@@ -1,7 +1,22 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { BIZ_ORDER, BUSINESSES, type BizId, type BusinessPreset, type StampGoal } from "../lib/businesses";
-import { addStamp, clampToGoal, redeem, type Balance, type RedeemResult, type StampResult } from "../lib/loyalty";
+import {
+  BIZ_ORDER,
+  BUSINESSES,
+  type BizId,
+  type BusinessPreset,
+  type StampGoal,
+} from "../lib/businesses";
+import {
+  addStamp,
+  clampToGoal,
+  redeem,
+  type Balance,
+  type RedeemResult,
+  type StampResult,
+} from "../lib/loyalty";
 import { CUSTOMERS, type Customer, type Rules, type Txn, type TxnSource } from "../lib/store";
 
 export interface MerchantAccount {
@@ -12,6 +27,82 @@ export interface MerchantAccount {
   bizId: BizId;
   venueName: string;
   password?: string;
+  passwordHash?: string;
+}
+
+export interface SessionClaims {
+  sub: string;
+  email: string;
+  bizId: BizId;
+  role: MerchantAccount["role"];
+  exp: number;
+}
+
+const TOKEN_SECRET = process.env.AUTH_TOKEN_SECRET || "stamply-dev-session-secret-change-in-prod";
+const TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 días
+
+function hashPassword(password: string, salt = crypto.randomBytes(16).toString("hex")): string {
+  const derived = crypto.scryptSync(password, salt, 32).toString("hex");
+  return `scrypt:${salt}:${derived}`;
+}
+
+function verifyPassword(password: string, account: MerchantAccount): boolean {
+  if (!password) return false;
+  if (account.passwordHash?.startsWith("scrypt:")) {
+    const [, salt, storedHex] = account.passwordHash.split(":");
+    if (!salt || !storedHex) return false;
+    const derived = crypto.scryptSync(password, salt, 32);
+    const stored = Buffer.from(storedHex, "hex");
+    return derived.length === stored.length && crypto.timingSafeEqual(derived, stored);
+  }
+  if (account.password) {
+    const a = Buffer.from(password, "utf-8");
+    const b = Buffer.from(account.password, "utf-8");
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  }
+  return false;
+}
+
+export function signSessionToken(
+  merchant: Omit<MerchantAccount, "password" | "passwordHash">,
+): string {
+  const claims: SessionClaims = {
+    sub: merchant.id,
+    email: merchant.email,
+    bizId: merchant.bizId,
+    role: merchant.role,
+    exp: Date.now() + TOKEN_TTL_MS,
+  };
+  const payload = Buffer.from(JSON.stringify(claims)).toString("base64url");
+  const sig = crypto.createHmac("sha256", TOKEN_SECRET).update(payload).digest("base64url");
+  return `st_${payload}.${sig}`;
+}
+
+export function verifySessionToken(token: string | null | undefined): SessionClaims | null {
+  if (!token || !token.startsWith("st_")) return null;
+  const raw = token.slice(3);
+  const dot = raw.indexOf(".");
+  if (dot <= 0) return null;
+  const payload = raw.slice(0, dot);
+  const sig = raw.slice(dot + 1);
+  const expected = crypto.createHmac("sha256", TOKEN_SECRET).update(payload).digest("base64url");
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf-8")) as SessionClaims;
+    if (
+      !claims?.sub ||
+      !claims?.bizId ||
+      typeof claims.exp !== "number" ||
+      claims.exp < Date.now()
+    ) {
+      return null;
+    }
+    return claims;
+  } catch {
+    return null;
+  }
 }
 
 export interface DatabaseSchema {
@@ -79,8 +170,16 @@ export const DEFAULT_MERCHANTS: MerchantAccount[] = [
   },
 ];
 
-const DATA_DIR = process.env.VERCEL ? "/tmp" : path.resolve(process.cwd(), "data");
-const DB_FILE = path.resolve(DATA_DIR, "volumcards-db.json");
+const IS_TEST = Boolean(process.env.VITEST || process.env.NODE_ENV === "test");
+const DATA_DIR = IS_TEST
+  ? path.join(os.tmpdir(), "stamply-tests")
+  : process.env.VERCEL
+    ? "/tmp"
+    : path.resolve(process.cwd(), "data");
+const DB_FILE = path.resolve(
+  DATA_DIR,
+  IS_TEST ? `stamply-test-db-${process.pid}.json` : "volumcards-db.json",
+);
 
 function ensureDirectoryExistence(filePath: string) {
   const dirname = path.dirname(filePath);
@@ -182,7 +281,8 @@ class BackendDatabase {
     if (!bizId) return this.data;
     return {
       bizId,
-      rules: this.data.rules[bizId] ?? (BUSINESSES[bizId] ? presetRules(BUSINESSES[bizId]) : undefined),
+      rules:
+        this.data.rules[bizId] ?? (BUSINESSES[bizId] ? presetRules(BUSINESSES[bizId]) : undefined),
       balances: this.data.balances[bizId] ?? {},
       txns: this.data.txns[bizId] ?? [],
       customers: this.data.customers,
@@ -199,7 +299,11 @@ class BackendDatabase {
     goal: StampGoal;
     placeId?: string;
   }) {
-    const slug = input.venue.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || `biz-${Date.now()}`;
+    const slug =
+      input.venue
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/(^-|-$)/g, "") || `biz-${Date.now()}`;
     const bizId = slug as BizId;
     const rules: Rules = {
       venue: input.venue,
@@ -231,10 +335,19 @@ class BackendDatabase {
     bizId: BizId,
     customerId: string,
     source: TxnSource = "pos",
-    opts: { enforceCooldown?: boolean; stampedBy?: string } = {}
+    opts: {
+      enforceCooldown?: boolean;
+      stampedBy?: string;
+      count?: number;
+      milestoneAt?: number;
+    } = {},
   ): StampResult & { txn?: Txn } {
     const now = Date.now();
-    const rules = this.data.rules[bizId] ?? presetRules(BUSINESSES[bizId]);
+    const rules =
+      this.data.rules[bizId] ?? (BUSINESSES[bizId] ? presetRules(BUSINESSES[bizId]) : undefined);
+    if (!rules) {
+      return { ok: false, reason: "full" };
+    }
     const currentBalance = this.data.balances[bizId]?.[customerId] ?? {
       stamps: 0,
       redeemed: 0,
@@ -242,7 +355,11 @@ class BackendDatabase {
       lastStampAt: 0,
     };
 
-    const res = addStamp(currentBalance, rules.goal, now, opts);
+    const res = addStamp(currentBalance, rules.goal, now, {
+      enforceCooldown: opts.enforceCooldown,
+      count: opts.count,
+      milestoneAt: opts.milestoneAt ?? rules.milestoneAt,
+    });
     if (!res.ok) {
       return res;
     }
@@ -272,7 +389,7 @@ class BackendDatabase {
     bizId: BizId,
     customerId: string,
     source: TxnSource = "pos",
-    opts: { stampedBy?: string } = {}
+    opts: { stampedBy?: string } = {},
   ): RedeemResult & { txn?: Txn; placeId?: string } {
     const now = Date.now();
     const rules = this.data.rules[bizId] ?? presetRules(BUSINESSES[bizId]);
@@ -334,25 +451,38 @@ class BackendDatabase {
     return updated;
   }
 
-  public getMerchants(): Omit<MerchantAccount, "password">[] {
-    return (this.data.merchants || DEFAULT_MERCHANTS).map(({ password: _, ...rest }) => rest);
+  public getMerchants(): Omit<MerchantAccount, "password" | "passwordHash">[] {
+    return (this.data.merchants || DEFAULT_MERCHANTS).map(
+      ({ password: _, passwordHash: _h, ...rest }) => rest,
+    );
   }
 
   public authenticate(
     email: string,
-    password?: string
-  ): { ok: boolean; merchant?: Omit<MerchantAccount, "password">; token?: string; error?: string } {
+    password?: string,
+  ): {
+    ok: boolean;
+    merchant?: Omit<MerchantAccount, "password" | "passwordHash">;
+    token?: string;
+    error?: string;
+  } {
     const list = this.data.merchants || DEFAULT_MERCHANTS;
     const cleanEmail = email.trim().toLowerCase();
     const merchant = list.find((m) => m.email.toLowerCase() === cleanEmail);
     if (!merchant) {
       return { ok: false, error: "No existe una cuenta registrada con este correo electrónico." };
     }
-    if (password && merchant.password && merchant.password !== password) {
+    if (!password || !verifyPassword(password, merchant)) {
       return { ok: false, error: "Contraseña incorrecta." };
     }
-    const { password: _, ...cleanMerchant } = merchant;
-    const token = `vc_${merchant.id}_${Buffer.from(merchant.email).toString("base64")}_${Date.now()}`;
+    // Migrar contraseña en texto plano a hash scrypt automáticamente
+    if (merchant.password && !merchant.passwordHash) {
+      merchant.passwordHash = hashPassword(password);
+      delete merchant.password;
+      this.save();
+    }
+    const { password: _, passwordHash: _h, ...cleanMerchant } = merchant;
+    const token = signSessionToken(cleanMerchant);
     return { ok: true, merchant: cleanMerchant, token };
   }
 
@@ -368,8 +498,17 @@ class BackendDatabase {
     reward: string;
     goal: StampGoal;
     placeId?: string;
-  }): { ok: boolean; merchant?: Omit<MerchantAccount, "password">; token?: string; error?: string } {
+  }): {
+    ok: boolean;
+    merchant?: Omit<MerchantAccount, "password" | "passwordHash">;
+    token?: string;
+    business?: { bizId: BizId; rules: Rules };
+    error?: string;
+  } {
     const cleanEmail = input.email.trim().toLowerCase();
+    if (!input.password || input.password.length < 6) {
+      return { ok: false, error: "La contraseña debe tener al menos 6 caracteres." };
+    }
     if (!this.data.merchants) this.data.merchants = [...DEFAULT_MERCHANTS];
 
     if (this.data.merchants.some((m) => m.email.toLowerCase() === cleanEmail)) {
@@ -394,26 +533,27 @@ class BackendDatabase {
       role: "owner",
       bizId: biz.bizId,
       venueName: input.venue,
-      password: input.password || "password123",
+      passwordHash: hashPassword(input.password),
     };
 
     this.data.merchants.push(newMerchant);
     this.save();
 
-    const { password: _, ...cleanMerchant } = newMerchant;
-    const token = `vc_${newMerchant.id}_${Buffer.from(newMerchant.email).toString("base64")}_${Date.now()}`;
+    const { password: _, passwordHash: _h, ...cleanMerchant } = newMerchant;
+    const token = signSessionToken(cleanMerchant);
     return { ok: true, merchant: cleanMerchant, token, business: biz };
   }
 
   public getApplePassManifest(bizId: BizId, customerId: string) {
-    const rules = this.data.rules[bizId] ?? (BUSINESSES[bizId] ? presetRules(BUSINESSES[bizId]) : undefined) ?? {
-      venue: "Mi Negocio",
-      goal: 8,
-      unit: "Consumo",
-      unitPlural: "Consumos",
-      reward: "Premio de fidelidad",
-      placeId: `ChIJ-${bizId}`,
-    };
+    const rules = this.data.rules[bizId] ??
+      (BUSINESSES[bizId] ? presetRules(BUSINESSES[bizId]) : undefined) ?? {
+        venue: "Mi Negocio",
+        goal: 8,
+        unit: "Consumo",
+        unitPlural: "Consumos",
+        reward: "Premio de fidelidad",
+        placeId: `ChIJ-${bizId}`,
+      };
     const balance = this.data.balances[bizId]?.[customerId] ?? {
       stamps: 0,
       redeemed: 0,
@@ -426,13 +566,13 @@ class BackendDatabase {
       phone: "",
       tier: "Silver" as const,
     };
-    const serial = `VC-${bizId.toUpperCase()}-${customerId.replace("c-", "")}`;
+    const serial = `ST-${bizId.toUpperCase()}-${customerId.replace("c-", "")}`;
 
     return {
       formatVersion: 1,
-      passTypeIdentifier: "pass.com.volumcards.loyalty",
+      passTypeIdentifier: "pass.com.stamply.loyalty",
       serialNumber: serial,
-      teamIdentifier: "VOLUMCARDS",
+      teamIdentifier: "STAMPLY",
       organizationName: rules.venue,
       description: `Tarjeta de Lealtad - ${rules.venue}`,
       logoText: rules.venue,
@@ -450,7 +590,7 @@ class BackendDatabase {
       barcodes: [
         {
           format: "PKBarcodeFormatQR",
-          message: `https://volumcards.com/card?bizId=${bizId}&c=${customerId}`,
+          message: `https://stamply.app/card?bizId=${bizId}&c=${customerId}`,
           messageEncoding: "iso-8859-1",
           altText: serial,
         },
@@ -494,14 +634,15 @@ class BackendDatabase {
   }
 
   public getGooglePassManifest(bizId: BizId, customerId: string) {
-    const rules = this.data.rules[bizId] ?? (BUSINESSES[bizId] ? presetRules(BUSINESSES[bizId]) : undefined) ?? {
-      venue: "Mi Negocio",
-      goal: 8,
-      unit: "Consumo",
-      unitPlural: "Consumos",
-      reward: "Premio de fidelidad",
-      placeId: `ChIJ-${bizId}`,
-    };
+    const rules = this.data.rules[bizId] ??
+      (BUSINESSES[bizId] ? presetRules(BUSINESSES[bizId]) : undefined) ?? {
+        venue: "Mi Negocio",
+        goal: 8,
+        unit: "Consumo",
+        unitPlural: "Consumos",
+        reward: "Premio de fidelidad",
+        placeId: `ChIJ-${bizId}`,
+      };
     const balance = this.data.balances[bizId]?.[customerId] ?? {
       stamps: 0,
       redeemed: 0,
@@ -514,10 +655,10 @@ class BackendDatabase {
       phone: "",
       tier: "Silver" as const,
     };
-    const serial = `VC-${bizId.toUpperCase()}-${customerId.replace("c-", "")}`;
+    const serial = `ST-${bizId.toUpperCase()}-${customerId.replace("c-", "")}`;
 
     return {
-      iss: "volumcards-loyalty@google-wallet.iam.gserviceaccount.com",
+      iss: "stamply-loyalty@google-wallet.iam.gserviceaccount.com",
       aud: "google",
       typ: "savetoandroidpay",
       iat: Math.floor(Date.now() / 1000),
@@ -537,7 +678,7 @@ class BackendDatabase {
             },
             barcode: {
               type: "QR_CODE",
-              value: `https://volumcards.com/card?bizId=${bizId}&c=${customerId}`,
+              value: `https://stamply.app/card?bizId=${bizId}&c=${customerId}`,
               alternateText: serial,
             },
             secondaryLoyaltyPoints: {

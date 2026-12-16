@@ -1,6 +1,31 @@
 import { type BizId, type StampGoal } from "../lib/businesses";
 import { type TxnSource } from "../lib/store";
-import { db } from "./db";
+import { db, verifySessionToken, type SessionClaims } from "./db";
+
+function resolveCorsOrigin(request: Request): string {
+  const origin = request.headers.get("origin");
+  const configured = process.env.APP_URL;
+  if (configured && origin === configured) return origin;
+  if (origin && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return origin;
+  if (configured) return configured;
+  return origin || "http://localhost:8080";
+}
+
+function requireAuth(
+  request: Request,
+  targetBizId?: string,
+): { ok: true; session: SessionClaims } | { ok: false; status: number; error: string } {
+  const header = request.headers.get("authorization") || "";
+  const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
+  const session = verifySessionToken(token);
+  if (!session) {
+    return { ok: false, status: 401, error: "Sesión requerida o token expirado" };
+  }
+  if (targetBizId && session.bizId !== targetBizId) {
+    return { ok: false, status: 403, error: "No tienes permisos sobre este comercio" };
+  }
+  return { ok: true, session };
+}
 
 export async function handleApiRequest(request: Request): Promise<Response> {
   const url = new URL(request.url);
@@ -8,9 +33,10 @@ export async function handleApiRequest(request: Request): Promise<Response> {
   const method = request.method.toUpperCase();
 
   const corsHeaders = {
-    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Origin": resolveCorsOrigin(request),
     "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    Vary: "Origin",
   };
 
   if (method === "OPTIONS") {
@@ -20,8 +46,8 @@ export async function handleApiRequest(request: Request): Promise<Response> {
   // 1. Health check
   if (path === "/api/health") {
     return Response.json(
-      { ok: true, engine: "VolumCards Backend v1.0", timestamp: Date.now() },
-      { headers: corsHeaders }
+      { ok: true, engine: "Stamply Backend v2.0", timestamp: Date.now() },
+      { headers: corsHeaders },
     );
   }
 
@@ -38,13 +64,16 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       if (!body.email) {
         return Response.json(
           { ok: false, error: "Ingresa tu correo electrónico" },
-          { status: 400, headers: corsHeaders }
+          { status: 400, headers: corsHeaders },
         );
       }
       const res = db.authenticate(body.email, body.password);
       return Response.json(res, { status: res.ok ? 200 : 401, headers: corsHeaders });
     } catch {
-      return Response.json({ ok: false, error: "Petición inválida" }, { status: 400, headers: corsHeaders });
+      return Response.json(
+        { ok: false, error: "Petición inválida" },
+        { status: 400, headers: corsHeaders },
+      );
     }
   }
 
@@ -67,15 +96,22 @@ export async function handleApiRequest(request: Request): Promise<Response> {
 
       if (!body.email || !body.venue || !body.reward || !body.goal) {
         return Response.json(
-          { ok: false, error: "Faltan campos obligatorios para registrar el comercio (email, venue, reward, goal)" },
-          { status: 400, headers: corsHeaders }
+          {
+            ok: false,
+            error:
+              "Faltan campos obligatorios para registrar el comercio (email, venue, reward, goal)",
+          },
+          { status: 400, headers: corsHeaders },
         );
       }
 
       const res = db.registerMerchant(body);
       return Response.json(res, { status: res.ok ? 201 : 400, headers: corsHeaders });
     } catch {
-      return Response.json({ ok: false, error: "Petición de registro inválida" }, { status: 400, headers: corsHeaders });
+      return Response.json(
+        { ok: false, error: "Petición de registro inválida" },
+        { status: 400, headers: corsHeaders },
+      );
     }
   }
 
@@ -95,25 +131,37 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         source?: TxnSource;
         enforceCooldown?: boolean;
         stampedBy?: string;
+        count?: number;
+        milestoneAt?: number;
       };
 
       if (!body.bizId || !body.customerId) {
         return Response.json(
           { ok: false, error: "Faltan parámetros requeridos (bizId, customerId)" },
-          { status: 400, headers: corsHeaders }
+          { status: 400, headers: corsHeaders },
+        );
+      }
+
+      const auth = requireAuth(request, body.bizId);
+      if (!auth.ok) {
+        return Response.json(
+          { ok: false, error: auth.error },
+          { status: auth.status, headers: corsHeaders },
         );
       }
 
       const res = db.recordStamp(body.bizId, body.customerId, body.source || "pos", {
         enforceCooldown: body.enforceCooldown,
         stampedBy: body.stampedBy,
+        count: body.count,
+        milestoneAt: body.milestoneAt,
       });
 
       return Response.json(res, { status: res.ok ? 200 : 400, headers: corsHeaders });
     } catch {
       return Response.json(
         { ok: false, error: "Cuerpo de petición inválido" },
-        { status: 400, headers: corsHeaders }
+        { status: 400, headers: corsHeaders },
       );
     }
   }
@@ -131,7 +179,15 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       if (!body.bizId || !body.customerId) {
         return Response.json(
           { ok: false, error: "Faltan parámetros requeridos (bizId, customerId)" },
-          { status: 400, headers: corsHeaders }
+          { status: 400, headers: corsHeaders },
+        );
+      }
+
+      const auth = requireAuth(request, body.bizId);
+      if (!auth.ok) {
+        return Response.json(
+          { ok: false, error: auth.error },
+          { status: auth.status, headers: corsHeaders },
         );
       }
 
@@ -142,7 +198,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
     } catch {
       return Response.json(
         { ok: false, error: "Cuerpo de petición inválido" },
-        { status: 400, headers: corsHeaders }
+        { status: 400, headers: corsHeaders },
       );
     }
   }
@@ -185,7 +241,15 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       if (!body.bizId || !body.patch) {
         return Response.json(
           { ok: false, error: "Faltan parámetros requeridos (bizId, patch)" },
-          { status: 400, headers: corsHeaders }
+          { status: 400, headers: corsHeaders },
+        );
+      }
+
+      const auth = requireAuth(request, body.bizId);
+      if (!auth.ok) {
+        return Response.json(
+          { ok: false, error: auth.error },
+          { status: auth.status, headers: corsHeaders },
         );
       }
 
@@ -194,7 +258,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
     } catch {
       return Response.json(
         { ok: false, error: "Cuerpo de petición inválido" },
-        { status: 400, headers: corsHeaders }
+        { status: 400, headers: corsHeaders },
       );
     }
   }
@@ -202,6 +266,14 @@ export async function handleApiRequest(request: Request): Promise<Response> {
   // 6. POST /api/admin/create-biz (Registro autoservicio de nuevos negocios)
   if (path === "/api/admin/create-biz" && method === "POST") {
     try {
+      const auth = requireAuth(request);
+      if (!auth.ok) {
+        return Response.json(
+          { ok: false, error: auth.error },
+          { status: auth.status, headers: corsHeaders },
+        );
+      }
+
       const body = (await request.json()) as {
         venue: string;
         category: string;
@@ -216,7 +288,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       if (!body.venue || !body.reward || !body.goal) {
         return Response.json(
           { ok: false, error: "Faltan campos obligatorios (venue, reward, goal)" },
-          { status: 400, headers: corsHeaders }
+          { status: 400, headers: corsHeaders },
         );
       }
 
@@ -235,7 +307,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
     } catch (e) {
       return Response.json(
         { ok: false, error: "Error procesando el registro del negocio" },
-        { status: 400, headers: corsHeaders }
+        { status: 400, headers: corsHeaders },
       );
     }
   }
@@ -250,7 +322,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
     const customer = state.customers.find((c) => c.id === customerId);
 
     const googleWalletPayload = {
-      iss: "volumcards-issuer@google-cloud.iam.gserviceaccount.com",
+      iss: "stamply-issuer@google-cloud.iam.gserviceaccount.com",
       aud: "google",
       typ: "savetowallet",
       iat: Math.floor(Date.now() / 1000),
@@ -259,7 +331,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
           {
             id: `3388000000022222222.${bizId}_${customerId}`,
             classId: `3388000000022222222.${bizId}_loyalty_class`,
-            accountName: customer?.name || "Cliente VolumCards",
+            accountName: customer?.name || "Cliente Stamply",
             accountId: customerId,
             loyaltyPoints: {
               label: state.rules ? state.rules.unitPlural : "Puntos",
@@ -269,7 +341,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
             },
             barcode: {
               type: "QR_CODE",
-              value: `volumcards://${bizId}/${customerId}`,
+              value: `stamply://${bizId}/${customerId}`,
               alternateText: customerId,
             },
             state: "ACTIVE",
@@ -280,20 +352,23 @@ export async function handleApiRequest(request: Request): Promise<Response> {
 
     return Response.json(
       { ok: true, googleWalletPayload, saveUrl: `https://pay.google.com/gp/v/save/${customerId}` },
-      { headers: corsHeaders }
+      { headers: corsHeaders },
     );
   }
 
   // 8. GET /api/events (Server-Sent Events para sincronización en tiempo real)
   if (path === "/api/events" && method === "GET") {
     const bizId = url.searchParams.get("bizId") || "coffee";
+    let cleanup: (() => void) | null = null;
 
     const stream = new ReadableStream({
       start(controller) {
         const encoder = new TextEncoder();
 
         controller.enqueue(
-          encoder.encode(`event: connected\ndata: ${JSON.stringify({ bizId, time: Date.now() })}\n\n`)
+          encoder.encode(
+            `event: connected\ndata: ${JSON.stringify({ bizId, time: Date.now() })}\n\n`,
+          ),
         );
 
         const unsubscribe = db.subscribe(bizId, (event, payload) => {
@@ -301,7 +376,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
             const message = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
             controller.enqueue(encoder.encode(message));
           } catch {
-            // Error stream
+            cleanup?.();
           }
         });
 
@@ -309,10 +384,18 @@ export async function handleApiRequest(request: Request): Promise<Response> {
           try {
             controller.enqueue(encoder.encode(`: ping\n\n`));
           } catch {
-            clearInterval(pingInterval);
-            unsubscribe();
+            cleanup?.();
           }
         }, 25000);
+
+        cleanup = () => {
+          clearInterval(pingInterval);
+          unsubscribe();
+          cleanup = null;
+        };
+      },
+      cancel() {
+        cleanup?.();
       },
     });
 
@@ -326,5 +409,8 @@ export async function handleApiRequest(request: Request): Promise<Response> {
     });
   }
 
-  return Response.json({ ok: false, error: `Ruta de API no encontrada: ${path}` }, { status: 404, headers: corsHeaders });
+  return Response.json(
+    { ok: false, error: `Ruta de API no encontrada: ${path}` },
+    { status: 404, headers: corsHeaders },
+  );
 }

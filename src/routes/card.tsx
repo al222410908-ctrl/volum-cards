@@ -1,22 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
-  Apple,
   CheckCircle2,
-  Download,
-  Gift,
-  MapPin,
   MessageCircle,
   Phone,
-  Plus,
-  QrCode,
   Share2,
-  Sparkles,
   Smartphone,
+  Sparkles,
+  Star,
   User,
-  Wallet,
-  X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -29,13 +22,13 @@ import { isComplete } from "@/lib/loyalty";
 import { sfx } from "@/lib/sound";
 import { ThemeToggle } from "@/lib/theme";
 import {
-  HERO_CUSTOMER_ID,
   customerById,
   getStoredCustomerProfile,
   getWhatsAppLoyaltyUrl,
   passSerial,
   saveCustomerProfile,
   useVolum,
+  type AttributionChannel,
   type Customer,
 } from "@/lib/store";
 
@@ -44,13 +37,21 @@ export const Route = createFileRoute("/card")({
     bizId: typeof search.bizId === "string" ? search.bizId : undefined,
     customerId: typeof search.customerId === "string" ? search.customerId : undefined,
     ref: typeof search.ref === "string" ? search.ref : undefined,
+    src: typeof search.src === "string" ? search.src : undefined,
   }),
   head: () => ({
     meta: [
       { title: "Mi tarjeta de lealtad — Stamply" },
-      { name: "description", content: "Tu tarjeta digital de sellos con QR rotativo. Guárdala en tu iPhone o en Google Wallet." },
+      {
+        name: "description",
+        content:
+          "Tu tarjeta digital de sellos con QR rotativo. Guárdala en tu pantalla de inicio sin descargar apps.",
+      },
       { property: "og:title", content: "Mi tarjeta de lealtad — Stamply" },
-      { property: "og:description", content: "Junta sellos, canjea premios y lleva tu tarjeta siempre contigo." },
+      {
+        property: "og:description",
+        content: "Junta sellos, canjea premios y lleva tu tarjeta siempre contigo.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -58,11 +59,32 @@ export const Route = createFileRoute("/card")({
   component: CardPage,
 });
 
-function CardPage() {
-  const { bizId: searchBizId, customerId: searchCustomerId, ref: referralCode } = Route.useSearch();
-  const { preset, rules, balanceOf, bizId, setBiz, stamp, grantWelcomeStamps, redeemReward } = useVolum();
+function resolveAttributionChannel(src?: string, ref?: string): AttributionChannel {
+  const normalized = (src || "").toLowerCase();
+  if (normalized === "nfc") return "nfc";
+  if (normalized === "qr") return "qr";
+  if (normalized === "wa" || normalized === "whatsapp" || ref) return "whatsapp";
+  return "direct";
+}
 
-  // Si se abrió desde un QR con un comercio específico (ej: TACOS LOS HEWRMANOS)
+function CardPage() {
+  const {
+    bizId: searchBizId,
+    customerId: searchCustomerId,
+    ref: referralCode,
+    src,
+  } = Route.useSearch();
+  const {
+    preset,
+    rules,
+    balanceOf,
+    bizId,
+    setBiz,
+    grantWelcomeStamps,
+    trackAttribution,
+    trackReviewClick,
+  } = useVolum();
+
   useEffect(() => {
     if (searchBizId && searchBizId !== bizId) {
       setBiz(searchBizId);
@@ -70,6 +92,19 @@ function CardPage() {
   }, [searchBizId, bizId, setBiz]);
 
   const activeBizId = searchBizId || bizId;
+
+  // Registrar atribución real de tráfico una sola vez por sesión y comercio
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const channel = resolveAttributionChannel(src, referralCode);
+    const guardKey = `stamply:attr:${activeBizId}:${channel}`;
+    try {
+      if (!sessionStorage.getItem(guardKey)) {
+        sessionStorage.setItem(guardKey, "1");
+        trackAttribution(channel, activeBizId);
+      }
+    } catch {}
+  }, [activeBizId, src, referralCode, trackAttribution]);
 
   // 1. Identificar si el cliente ya está registrado en este teléfono o si es nuevo
   const [customer, setCustomer] = useState<Customer>(() => {
@@ -108,9 +143,29 @@ function CardPage() {
   const [sheet, setSheet] = useState(false);
   const [review, setReview] = useState(false);
 
-  // Modales de Wallet nativo
-  const [appleWalletOpen, setAppleWalletOpen] = useState(false);
-  const [googleWalletOpen, setGoogleWalletOpen] = useState(false);
+  // Reaccionar en tiempo real cuando el POS sella o canjea el premio del cliente
+  const prevBalanceRef = useRef<{ stamps: number; redeemed: number } | null>(null);
+  useEffect(() => {
+    const prev = prevBalanceRef.current;
+    prevBalanceRef.current = { stamps: balance.stamps, redeemed: balance.redeemed };
+    if (!prev || customer.id === "pending") return;
+
+    if (balance.redeemed > prev.redeemed) {
+      sfx.reward();
+      fireRewardConfetti();
+      toast.success("¡Premio canjeado!", { description: `Disfruta tu ${reward.toLowerCase()}.` });
+      if (placeId) {
+        setTimeout(() => setReview(true), 700);
+      }
+    } else if (balance.stamps > prev.stamps) {
+      sfx.stamp();
+      setImpactKey(Date.now());
+      if (isComplete(balance.stamps, goal)) {
+        setTimeout(() => sfx.reward(), 240);
+        toast.success("¡Meta completada!", { description: `Ya puedes canjear: ${reward}` });
+      }
+    }
+  }, [balance.stamps, balance.redeemed, customer.id, goal, placeId, reward]);
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -157,46 +212,40 @@ function CardPage() {
     }
   };
 
-  const onStamp = () => {
-    const res = stamp(customer.id, "card");
-    if (res.ok) {
-      sfx.stamp();
-      setImpactKey(Date.now());
-      if (res.unlockedMilestone && rules?.milestoneReward) {
-        setTimeout(() => sfx.reward(), 200);
-        toast.success(`¡Premio intermedio desbloqueado!`, {
-          description: `Reclama en caja: ${rules.milestoneReward}`,
-        });
-      }
-      if (isComplete(res.balance.stamps, goal)) {
-        setTimeout(() => sfx.reward(), 260);
-        toast.success("¡Meta completada!", { description: `Ya puedes canjear: ${reward}` });
-      }
-    }
-  };
+  const personalCardUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/card?bizId=${encodeURIComponent(activeBizId)}&customerId=${encodeURIComponent(customer.id)}&src=wa`
+      : `https://stamply.app/card?bizId=${encodeURIComponent(activeBizId)}&customerId=${encodeURIComponent(customer.id)}&src=wa`;
 
-  const onRedeem = () => {
-    const res = redeemReward(customer.id, "card");
-    if (res.ok) {
-      sfx.reward();
-      fireRewardConfetti();
-      setTimeout(() => setReview(true), 700);
-    }
+  const handleSaveToWhatsApp = () => {
+    const url = getWhatsAppLoyaltyUrl({
+      phone: customer.phone,
+      customerName: customer.name,
+      venue,
+      stamps: balance.stamps,
+      goal,
+      reward,
+      unitPlural,
+      cardUrl: personalCardUrl,
+    });
+    window.open(url, "_blank", "noopener,noreferrer");
   };
 
   return (
     <div className="min-h-screen">
-      {/* Cabecera exclusiva para el cliente (limpia, sin botones de admin ni giros) */}
+      {/* Cabecera exclusiva para el cliente */}
       <header className="sticky top-0 z-40 border-b border-hairline bg-background/85 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-md items-center justify-between px-4">
           <div className="flex items-center gap-2.5">
-            <span className="grid size-8 place-items-center rounded-lg bg-brand text-brand-foreground font-black text-xs">ST</span>
+            <span className="grid size-8 place-items-center rounded-lg bg-brand text-brand-foreground font-black text-xs">
+              ST
+            </span>
             <div className="flex flex-col leading-tight">
               <span className="font-bold text-xs tracking-tight text-foreground truncate max-w-[200px]">
                 {venue}
               </span>
               <span className="text-[10px] font-mono text-muted-foreground">
-                Tarjeta de Fidelidad Digital
+                Tarjeta de Fidelidad Digital · Stamply
               </span>
             </div>
           </div>
@@ -219,55 +268,76 @@ function CardPage() {
           <PassQR serial={serial} customerId={customer.id} />
         </div>
 
-        {/* Botones Nativos de Wallet */}
+        {/* Flujo honesto y directo: Pantalla de Inicio (PWA) + WhatsApp */}
         <div className="surface mt-4 rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="label-mono">Guardar en tu Teléfono</span>
-            <span className="text-[11px] font-mono text-emerald-400 flex items-center gap-1">
-              <CheckCircle2 className="size-3" /> Sin descargar app
+            <span className="label-mono">Lleva tu tarjeta siempre</span>
+            <span className="text-[11px] font-mono text-emerald-500 flex items-center gap-1">
+              <CheckCircle2 className="size-3" /> Sin descargar apps
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            {/* Apple Wallet Button */}
-            <button
-              type="button"
-              onClick={() => setAppleWalletOpen(true)}
-              className="flex items-center justify-center gap-2 h-11 px-3 rounded-xl bg-black border border-white/20 text-white font-medium text-xs hover:bg-neutral-900 active:scale-98 transition-all shadow-md"
-            >
-              <Apple className="size-4" />
-              <span>Apple Wallet</span>
-            </button>
-
-            {/* Google Wallet Button */}
-            <button
-              type="button"
-              onClick={() => setGoogleWalletOpen(true)}
-              className="flex items-center justify-center gap-2 h-11 px-3 rounded-xl bg-white border border-slate-300 text-slate-900 font-semibold text-xs hover:bg-slate-50 active:scale-98 transition-all shadow-md"
-            >
-              <Wallet className="size-4 text-blue-600" />
-              <span>Google Wallet</span>
-            </button>
-          </div>
-
-          {/* Acceso directo en pantalla de inicio y progreso */}
-          <div className="pt-2 border-t border-hairline space-y-2">
+          <div className="grid gap-2">
             <Button
-              variant="hairline"
+              type="button"
+              variant="brand"
               size="default"
-              className="w-full text-xs"
+              className="w-full text-xs font-semibold h-11"
               onClick={() => setSheet(true)}
             >
-              <Smartphone className="size-3.5 mr-1" /> Instalar en Pantalla de Inicio (PWA)
+              <Smartphone className="size-4 mr-1.5" /> Guardar en Pantalla de Inicio (iPhone y
+              Android)
             </Button>
 
-            <p className="mt-1 text-center text-xs text-muted-foreground">
-              Faltan{" "}
-              <span className="num text-foreground">{Math.max(0, goal - balance.stamps)}</span>{" "}
-              {unitPlural.toLowerCase()} para tu {reward.toLowerCase()}.
-            </p>
+            <button
+              type="button"
+              onClick={handleSaveToWhatsApp}
+              className="w-full h-10 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <MessageCircle className="size-3.5" />
+              <span>Enviar enlace directo a mi WhatsApp</span>
+            </button>
+          </div>
+
+          <div className="pt-2 border-t border-hairline text-center">
+            {complete ? (
+              <p className="text-xs font-semibold text-gold">
+                ¡Tarjeta completa! Muestra tu QR en caja para canjear: {reward}.
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Faltan{" "}
+                <span className="num text-foreground font-semibold">
+                  {Math.max(0, goal - balance.stamps)}
+                </span>{" "}
+                {unitPlural.toLowerCase()} para tu {reward.toLowerCase()}.
+              </p>
+            )}
           </div>
         </div>
+
+        {/* Reseña rápida si el comercio configuró Place ID */}
+        {placeId && !placeId.startsWith("ChIJ-demo-") && (
+          <div className="surface mt-4 rounded-2xl p-4 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                <Star className="size-3.5 fill-gold text-gold shrink-0" />
+                <span className="truncate">¿Te encantó {venue}?</span>
+              </div>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                Déjanos una reseña en Google Maps en 30 segundos.
+              </p>
+            </div>
+            <Button
+              variant="hairline"
+              size="sm"
+              className="shrink-0 text-xs"
+              onClick={() => setReview(true)}
+            >
+              Calificar
+            </Button>
+          </div>
+        )}
 
         {/* Invita a un amigo (Modo Referidos) */}
         <div className="surface mt-4 rounded-2xl p-4 flex items-center justify-between gap-3">
@@ -287,7 +357,7 @@ function CardPage() {
             onClick={() => {
               const url =
                 typeof window !== "undefined"
-                  ? `${window.location.origin}/card?bizId=${encodeURIComponent(activeBizId)}&ref=${encodeURIComponent(customer.id)}`
+                  ? `${window.location.origin}/card?bizId=${encodeURIComponent(activeBizId)}&ref=${encodeURIComponent(customer.id)}&src=wa`
                   : "";
               if (typeof navigator !== "undefined" && navigator.share) {
                 navigator
@@ -307,177 +377,6 @@ function CardPage() {
           </Button>
         </div>
       </main>
-
-      {/* MODAL APPLE WALLET (.pkpass) */}
-      {appleWalletOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4">
-          <div className="w-full max-w-sm rounded-3xl border border-white/20 bg-neutral-950 p-6 text-white space-y-4 shadow-2xl relative">
-            <button
-              type="button"
-              onClick={() => setAppleWalletOpen(false)}
-              className="absolute top-4 right-4 text-neutral-400 hover:text-white"
-            >
-              <X className="size-4" />
-            </button>
-
-            {/* Tarjeta con estilo Apple Wallet */}
-            <div className="rounded-2xl border border-neutral-700 bg-neutral-900 p-4 space-y-3">
-              <div className="flex items-center justify-between border-b border-neutral-800 pb-2.5">
-                <div className="flex items-center gap-2">
-                  <Apple className="size-4 text-white" />
-                  <span className="text-xs font-bold tracking-tight">{venue}</span>
-                </div>
-                <span className="text-[10px] font-mono uppercase text-amber-400 font-bold">
-                  {balance.stamps} / {goal} {unitPlural}
-                </span>
-              </div>
-
-              <div className="space-y-1">
-                <span className="text-[10px] uppercase font-mono text-neutral-400">Próximo Premio</span>
-                <p className="text-sm font-black text-white">{reward}</p>
-              </div>
-
-              <div className="flex items-center justify-between pt-2 border-t border-neutral-800 text-xs">
-                <div>
-                  <span className="text-[9px] uppercase font-mono text-neutral-400 block">Titular</span>
-                  <span className="font-semibold text-white">{customer.name}</span>
-                </div>
-                <div className="text-right">
-                  <span className="text-[9px] uppercase font-mono text-neutral-400 block">Serial</span>
-                  <span className="font-mono text-[10px] text-neutral-300">{serial}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Geofence notice */}
-            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-neutral-300 space-y-1">
-              <div className="flex items-center gap-1.5 text-amber-400 font-semibold text-[11px]">
-                <MapPin className="size-3.5" />
-                <span>Notificación en pantalla de bloqueo:</span>
-              </div>
-              <p className="text-[11px] leading-relaxed text-neutral-300">
-                Al acercarte a {venue}, tu iPhone te mostrará tu tarjeta de sellos automáticamente sin necesidad de abrir el navegador.
-              </p>
-            </div>
-
-            <div className="space-y-2 pt-1">
-              <Button
-                type="button"
-                onClick={() => {
-                  setAppleWalletOpen(false);
-                  setSheet(true);
-                }}
-                className="w-full bg-white text-black hover:bg-neutral-200 font-semibold text-xs"
-              >
-                <Smartphone className="size-3.5 mr-1.5" /> Guardar en Pantalla de Inicio (iPhone)
-              </Button>
-
-              <p className="text-[10.5px] text-center text-neutral-400">
-                El pase nativo `.pkpass` se activa cuando el comercio vincula su certificado Apple Developer.
-              </p>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const url = getWhatsAppLoyaltyUrl({
-                    phone: customer.phone,
-                    customerName: customer.name,
-                    venue,
-                    stamps: balance.stamps,
-                    goal,
-                    reward,
-                    unitPlural,
-                  });
-                  window.open(url, "_blank");
-                }}
-                className="w-full h-9 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <MessageCircle className="size-3.5" />
-                <span>Enviar acceso a mi WhatsApp</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL GOOGLE WALLET */}
-      {googleWalletOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
-          <div className="w-full max-w-sm rounded-3xl border border-hairline bg-card p-6 text-foreground space-y-4 shadow-2xl relative">
-            <button
-              type="button"
-              onClick={() => setGoogleWalletOpen(false)}
-              className="absolute top-4 right-4 text-muted-foreground hover:text-foreground"
-            >
-              <X className="size-4" />
-            </button>
-
-            <div className="flex items-center gap-2">
-              <Wallet className="size-5 text-blue-600" />
-              <h3 className="text-base font-bold text-foreground">Google Wallet</h3>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-neutral-900 border border-neutral-700 text-white space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold">{venue}</span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 font-semibold">
-                  Google Pay
-                </span>
-              </div>
-              <div className="text-2xl font-black text-amber-400">
-                {balance.stamps} / {goal}
-                <span className="text-xs font-normal text-neutral-300 ml-1.5">{unitPlural}</span>
-              </div>
-              <p className="text-xs text-neutral-300 font-medium">Premio: {reward}</p>
-            </div>
-
-            <p className="text-xs text-muted-foreground">
-              Guarda tu tarjeta en tu Android para acceder en 1 toque directo desde tu pantalla de inicio o en tu WhatsApp.
-            </p>
-
-            <div className="space-y-2 pt-1">
-              <Button
-                type="button"
-                onClick={() => {
-                  setGoogleWalletOpen(false);
-                  setSheet(true);
-                }}
-                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-md"
-              >
-                <Smartphone className="size-3.5 mr-1.5" /> Agregar a Pantalla de Inicio (Recomendado)
-              </Button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const url = getWhatsAppLoyaltyUrl({
-                    phone: customer.phone,
-                    customerName: customer.name,
-                    venue,
-                    stamps: balance.stamps,
-                    goal,
-                    reward,
-                    unitPlural,
-                  });
-                  window.open(url, "_blank");
-                }}
-                className="w-full h-9 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <MessageCircle className="size-3.5" />
-                <span>Guardar acceso en mi WhatsApp</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={downloadGooglePass}
-                className="w-full h-8 rounded-lg border border-hairline bg-card hover:bg-accent text-muted-foreground text-[11px] font-medium flex items-center justify-center gap-1 transition-colors"
-              >
-                <Download className="size-3 mr-1" /> Descargar Pase Digital (.json)
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* MODAL DE BIENVENIDA Y REGISTRO EN EL PRIMER ESCANEO */}
       {onboardingOpen && (
@@ -555,6 +454,7 @@ function CardPage() {
         venue={venue}
         reward={reward}
         placeId={placeId}
+        onReviewClick={() => trackReviewClick(activeBizId)}
       />
     </div>
   );

@@ -9,7 +9,10 @@ export const Route = createFileRoute("/cookies")({
   head: () => ({
     meta: [
       { title: "Política de Cookies — Stamply" },
-      { name: "description", content: "Detalle de cookies y almacenamiento local utilizados por Stamply." },
+      {
+        name: "description",
+        content: "Detalle de cookies y almacenamiento local utilizados por Stamply.",
+      },
     ],
   }),
   component: CookiesPage,
@@ -22,7 +25,10 @@ function CookiesPage() {
     <div className="min-h-screen flex flex-col bg-background text-foreground">
       <TopBar />
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10 space-y-8">
-        <Link to="/" className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground hover:text-foreground">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground hover:text-foreground"
+        >
           <ArrowLeft className="size-3.5" /> Volver al inicio
         </Link>
 
@@ -46,7 +52,13 @@ function CookiesPage() {
               Puedes modificar o revocar tus preferencias de cookies en cualquier momento.
             </p>
           </div>
-          <Button type="button" variant="brand" size="sm" onClick={() => setIsOpen(true)} className="gap-1.5 shrink-0">
+          <Button
+            type="button"
+            variant="brand"
+            size="sm"
+            onClick={() => setIsOpen(true)}
+            className="gap-1.5 shrink-0"
+          >
             <SlidersHorizontal className="size-3.5" /> Configurar cookies
           </Button>
         </div>
@@ -64,18 +76,24 @@ function CookiesPage() {
               <tbody className="divide-y divide-hairline">
                 <tr>
                   <td className="p-3 font-semibold text-foreground">Estrictamente necesarias</td>
-                  <td className="p-3 font-mono">sb-*-auth-token, volumcards:customer_profile</td>
-                  <td className="p-3">Mantener sesión segura en Supabase y vincular tu pase digital.</td>
+                  <td className="p-3 font-mono">sb-*-auth-token, stamply:customer_profile</td>
+                  <td className="p-3">
+                    Mantener sesión segura en Supabase y vincular tu pase digital.
+                  </td>
                 </tr>
                 <tr>
                   <td className="p-3 font-semibold text-foreground">Preferencias</td>
-                  <td className="p-3 font-mono">volumcards:theme, stamply_cookie_consent_v1</td>
-                  <td className="p-3">Recordar tu preferencia de tema claro/oscuro y tu decisión de cookies.</td>
+                  <td className="p-3 font-mono">stamply:theme, stamply_cookie_consent_v1</td>
+                  <td className="p-3">
+                    Recordar tu preferencia de tema claro/oscuro y tu decisión de cookies.
+                  </td>
                 </tr>
                 <tr>
                   <td className="p-3 font-semibold text-foreground">Analítica</td>
                   <td className="p-3 font-mono">Opcional (desactivada por defecto)</td>
-                  <td className="p-3">Métricas agregadas de rendimiento sin rastreadores publicitarios.</td>
+                  <td className="p-3">
+                    Métricas agregadas de rendimiento sin rastreadores publicitarios.
+                  </td>
                 </tr>
               </tbody>
             </table>

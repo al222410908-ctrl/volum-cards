@@ -12,12 +12,14 @@ export function ReviewModal({
   venue,
   reward,
   placeId,
+  onReviewClick,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   venue: string;
   reward: string;
   placeId: string;
+  onReviewClick?: () => void;
 }) {
   const [hover, setHover] = useState(5);
   return (
@@ -25,7 +27,9 @@ export function ReviewModal({
       <DialogContent className="max-w-sm gap-0 overflow-hidden rounded-2xl border-hairline bg-graphite p-0">
         <div className="border-b border-hairline px-6 pb-5 pt-6">
           <span className="label-mono text-gold">Premio canjeado</span>
-          <DialogTitle className="display mt-2 text-3xl">¡Disfruta tu {reward.toLowerCase()}!</DialogTitle>
+          <DialogTitle className="display mt-2 text-3xl">
+            ¡Disfruta tu {reward.toLowerCase()}!
+          </DialogTitle>
           <DialogDescription className="mt-2">
             ¿Te gustó {venue}? Una reseña de 30 segundos ayuda muchísimo al equipo.
           </DialogDescription>
@@ -40,12 +44,22 @@ export function ReviewModal({
                 aria-label={`${n} estrellas`}
                 className="press grid size-12 place-items-center rounded-lg border border-hairline bg-obsidian"
               >
-                <Star className={cn("size-6", n <= hover ? "fill-gold text-gold" : "text-muted-foreground")} />
+                <Star
+                  className={cn(
+                    "size-6",
+                    n <= hover ? "fill-gold text-gold" : "text-muted-foreground",
+                  )}
+                />
               </button>
             ))}
           </div>
           <Button asChild variant="plate" size="lg" className="mt-5 w-full">
-            <a href={reviewUrl(placeId)} target="_blank" rel="noreferrer">
+            <a
+              href={reviewUrl(placeId)}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => onReviewClick?.()}
+            >
               Calificar en Google Maps <ExternalLink />
             </a>
           </Button>

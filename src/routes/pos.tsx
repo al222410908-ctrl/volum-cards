@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
   BatteryFull,
@@ -34,9 +34,8 @@ import { cooldownLeft, isComplete, isDoubleStampDay, STAMP_COOLDOWN_MS } from "@
 import { sfx } from "@/lib/sound";
 import { ThemeToggle } from "@/lib/theme";
 import { supabase } from "@/lib/supabase";
+import { verifyTotpCode } from "@/lib/totp";
 import {
-  CUSTOMERS,
-  HERO_CUSTOMER_ID,
   ago,
   customerById,
   getAllCustomers,
@@ -51,9 +50,16 @@ export const Route = createFileRoute("/pos")({
   head: () => ({
     meta: [
       { title: "Terminal POS — Stamply" },
-      { name: "description", content: "Escanea la tarjeta del cliente con la cámara y valida sellos en un segundo." },
+      {
+        name: "description",
+        content: "Escanea la tarjeta del cliente con la cámara y valida sellos en un segundo.",
+      },
       { property: "og:title", content: "Terminal POS — Stamply" },
-      { property: "og:description", content: "Terminal de cajero para sellar y canjear premios desde cualquier teléfono o tablet." },
+      {
+        property: "og:description",
+        content:
+          "Terminal de cajero para sellar y canjear premios desde cualquier teléfono o tablet.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -62,7 +68,19 @@ export const Route = createFileRoute("/pos")({
 });
 
 function PosPage() {
-  const { preset, rules, balanceOf, txns = [], bizId, stamp, redeemReward } = useVolum();
+  const {
+    user,
+    ready,
+    preset,
+    rules,
+    balances = {},
+    balanceOf,
+    txns = [],
+    bizId,
+    stamp,
+    redeemReward,
+  } = useVolum();
+  const navigate = useNavigate();
   const now = useNow(250);
   const [query, setQuery] = useState("");
   const [scanning, setScanning] = useState(false);
@@ -72,13 +90,31 @@ function PosPage() {
   // Control de Cajero y PIN Antifraude
   const [activeCashier, setActiveCashier] = useState<string>(() => {
     if (typeof window === "undefined") return "Caja Principal";
-    return sessionStorage.getItem("volumcards:pos_cashier") || "Caja Principal";
+    return sessionStorage.getItem("stamply:pos_cashier") || "Caja Principal";
   });
   const [isLocked, setIsLocked] = useState<boolean>(() => {
     return rules?.requirePinForPos === true;
   });
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState(false);
+
+  useEffect(() => {
+    if (ready && !user) {
+      navigate({ to: "/login" });
+    }
+  }, [ready, user, navigate]);
+
+  useEffect(() => {
+    if (rules?.requirePinForPos) {
+      const unlockedCashier =
+        typeof window !== "undefined" ? sessionStorage.getItem("stamply:pos_cashier") : null;
+      if (!unlockedCashier) {
+        setIsLocked(true);
+      }
+    } else {
+      setIsLocked(false);
+    }
+  }, [rules?.requirePinForPos]);
 
   const Icon = preset?.icon || Store;
   const goal = rules?.goal || 8;
@@ -95,46 +131,43 @@ function PosPage() {
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
 
+  const tenantCustomerIdsKey = useMemo(() => Object.keys(balances).sort().join(","), [balances]);
+
   useEffect(() => {
+    const ids = tenantCustomerIdsKey ? tenantCustomerIdsKey.split(",") : [];
+    if (ids.length === 0) {
+      setSupabaseCustomers([]);
+      return;
+    }
+
     supabase
       .from("customers")
       .select("*")
+      .in("id", ids)
       .then(({ data, error }) => {
-        if (!error && data && data.length > 0) {
-          setSupabaseCustomers(data);
+        if (!error && data) {
+          setSupabaseCustomers(data as Customer[]);
         }
       })
       .catch(() => {});
-
-    const ch = supabase
-      .channel("rt_pos_customers")
-      .on("postgres_changes", { event: "*", schema: "public", table: "customers" }, (payload: any) => {
-        const row = payload.new as Customer | undefined;
-        if (!row?.id) return;
-        setSupabaseCustomers((prev) => {
-          const map = new Map<string, Customer>();
-          prev.forEach((c) => map.set(c.id, c));
-          map.set(row.id, row);
-          return Array.from(map.values());
-        });
-      })
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(ch);
-    };
-  }, []);
+  }, [tenantCustomerIdsKey]);
 
   const allAvailableCustomers = useMemo(() => {
-    const local = getAllCustomers();
+    const allowedIds = new Set(Object.keys(balances));
+    const local = getAllCustomers().filter((c) => allowedIds.has(c.id));
     const map = new Map<string, Customer>();
     local.forEach((c) => map.set(c.id, c));
-    supabaseCustomers.forEach((c) => map.set(c.id, c));
+    supabaseCustomers.forEach((c) => {
+      if (allowedIds.has(c.id)) map.set(c.id, c);
+    });
     return Array.from(map.values());
-  }, [supabaseCustomers]);
+  }, [supabaseCustomers, balances]);
 
   const selected = useMemo(
-    () => (selectedId ? allAvailableCustomers.find((c) => c.id === selectedId) ?? customerById(selectedId) : undefined),
+    () =>
+      selectedId
+        ? (allAvailableCustomers.find((c) => c.id === selectedId) ?? customerById(selectedId))
+        : undefined,
     [selectedId, allAvailableCustomers],
   );
   const bal = selectedId ? balanceOf(selectedId) : undefined;
@@ -166,7 +199,7 @@ function PosPage() {
       const text = raw.trim();
       if (!text) return;
 
-      // Extraer serial y cid desde stamply://pass/SERIAL?cid=...&totp=... o volumcards://... o URL
+      // Extraer serial, cid y totp desde stamply://pass/SERIAL?cid=...&totp=...
       let serialMatch = "";
       const passMatch = text.match(/pass\/([^/?#]+)/i);
       if (passMatch) serialMatch = passMatch[1];
@@ -181,6 +214,21 @@ function PosPage() {
         }
       }
 
+      const totpMatch = text.match(/[?&]totp=(\d{6})(?:[&#]|$)/i);
+      const qrTotp = totpMatch?.[1] ?? "";
+
+      // Validación antifraude TOTP obligatoria para QR de pase
+      if (serialMatch) {
+        if (!qrTotp || !verifyTotpCode(serialMatch, qrTotp, Date.now(), 1)) {
+          sfx.deny();
+          stopCamera();
+          toast.error("QR expirado o captura inválida", {
+            description: "Pide al cliente abrir su tarjeta en vivo; el código rota cada 60 s.",
+          });
+          return;
+        }
+      }
+
       let found = allAvailableCustomers.find(
         (c) =>
           c.id === text ||
@@ -188,22 +236,38 @@ function PosPage() {
           (serialMatch && passSerial(bizId, c.id).toLowerCase() === serialMatch.toLowerCase()),
       );
 
-      // Si no estaba en caché local, consultar en vivo a Supabase por si se registró hace segundos
-      if (!found) {
+      // Si no estaba en caché local, validar pertenencia al comercio y consultar en vivo a Supabase
+      if (!found && urlCustId) {
         try {
-          if (urlCustId) {
-            const { data } = await supabase.from("customers").select("*").eq("id", urlCustId).maybeSingle();
-            if (data) found = data as Customer;
+          if (
+            serialMatch &&
+            passSerial(bizId, urlCustId).toLowerCase() !== serialMatch.toLowerCase()
+          ) {
+            sfx.deny();
+            stopCamera();
+            toast.error("Pase de otro comercio", {
+              description: "Este código QR no corresponde a tu negocio.",
+            });
+            return;
           }
-          if (!found) {
-            const { data: allRows } = await supabase.from("customers").select("*");
-            if (allRows && allRows.length > 0) {
-              setSupabaseCustomers(allRows as Customer[]);
-              found = (allRows as Customer[]).find(
-                (c) =>
-                  c.id === text ||
-                  (urlCustId && c.id === urlCustId) ||
-                  (serialMatch && passSerial(bizId, c.id).toLowerCase() === serialMatch.toLowerCase()),
+
+          const { data: balRow } = await supabase
+            .from("balances")
+            .select("customer_id")
+            .eq("biz_id", bizId)
+            .eq("customer_id", urlCustId)
+            .maybeSingle();
+
+          if (balRow) {
+            const { data } = await supabase
+              .from("customers")
+              .select("*")
+              .eq("id", urlCustId)
+              .maybeSingle();
+            if (data) {
+              found = data as Customer;
+              setSupabaseCustomers((prev) =>
+                prev.some((c) => c.id === found!.id) ? prev : [...prev, found!],
               );
             }
           }
@@ -211,15 +275,26 @@ function PosPage() {
       }
 
       if (found) {
+        if (
+          serialMatch &&
+          passSerial(bizId, found.id).toLowerCase() !== serialMatch.toLowerCase()
+        ) {
+          sfx.deny();
+          stopCamera();
+          toast.error("Pase de otro comercio", {
+            description: "Este código QR no corresponde a tu negocio.",
+          });
+          return;
+        }
         sfx.beep();
         setSelectedId(found.id);
         stopCamera();
-        toast.success(`Cliente escaneado: ${found.name}`);
+        toast.success(`Cliente verificado: ${found.name}`);
       } else {
         sfx.deny();
         stopCamera();
         toast.error("QR no reconocido", {
-          description: "No encontramos este pase en la base de clientes.",
+          description: "No encontramos este pase registrado en tu comercio.",
         });
       }
     },
@@ -235,7 +310,11 @@ function PosPage() {
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" }, width: { ideal: 640 }, height: { ideal: 480 } },
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 640 },
+          height: { ideal: 480 },
+        },
         audio: false,
       });
       streamRef.current = stream;
@@ -261,7 +340,9 @@ function PosPage() {
           if (ctx) {
             ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
             const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const code = jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: "attemptBoth" });
+            const code = jsQR(imgData.data, imgData.width, imgData.height, {
+              inversionAttempts: "attemptBoth",
+            });
             if (code?.data) {
               handleDecodedQr(code.data);
               return;
@@ -283,7 +364,11 @@ function PosPage() {
     const q = query.trim().toLowerCase();
     if (!q) return [];
     return allAvailableCustomers
-      .filter((c) => c.name.toLowerCase().includes(q) || c.phone.replace(/\s/g, "").includes(q.replace(/\s/g, "")))
+      .filter(
+        (c) =>
+          c.name.toLowerCase().includes(q) ||
+          c.phone.replace(/\s/g, "").includes(q.replace(/\s/g, "")),
+      )
       .slice(0, 5);
   }, [query, allAvailableCustomers]);
 
@@ -316,18 +401,23 @@ function PosPage() {
         unitPlural,
       });
 
-      toast.success(res.added > 1 ? `¡+${res.added} sellos registrados (2x)!` : "¡Sello registrado!", {
-        description: `${selected.name} (${res.balance.stamps}/${goal} ${unitPlural}) • Por: ${activeCashier}`,
-        action: {
-          label: "📱 Enviar WhatsApp",
-          onClick: () => window.open(waUrl, "_blank"),
+      toast.success(
+        res.added > 1 ? `¡+${res.added} sellos registrados (2x)!` : "¡Sello registrado!",
+        {
+          description: `${selected.name} (${res.balance.stamps}/${goal} ${unitPlural}) • Por: ${activeCashier}`,
+          action: {
+            label: "📱 Enviar WhatsApp",
+            onClick: () => window.open(waUrl, "_blank"),
+          },
         },
-      });
+      );
     } else {
       sfx.deny();
       toast.error(res.reason === "cooldown" ? "Antifraude activo" : "Tarjeta completa", {
         description:
-          res.reason === "cooldown" ? "Espera a que termine el temporizador." : "Canjea el premio primero.",
+          res.reason === "cooldown"
+            ? "Espera a que termine el temporizador."
+            : "Canjea el premio primero.",
       });
     }
   };
@@ -348,6 +438,8 @@ function PosPage() {
   };
 
   // Manejo del teclado PIN
+  const activeStaffList = (rules?.staff || []).filter((s) => s.active !== false);
+
   const handlePinDigit = (digit: string) => {
     if (pinInput.length >= 4) return;
     const next = pinInput + digit;
@@ -355,15 +447,13 @@ function PosPage() {
     setPinError(false);
 
     if (next.length === 4) {
-      // Validar contra lista de cajeros o default 1234
-      const staffList = rules?.staff || [];
-      const found = staffList.find((s) => s.pin === next && s.active !== false);
+      const found = activeStaffList.find((s) => s.pin === next);
 
-      if (found || next === "1234") {
-        const cashierName = found ? found.name : "Caja Principal (1234)";
+      if (found) {
+        const cashierName = found.name;
         setActiveCashier(cashierName);
         if (typeof window !== "undefined") {
-          sessionStorage.setItem("volumcards:pos_cashier", cashierName);
+          sessionStorage.setItem("stamply:pos_cashier", cashierName);
         }
         sfx.beep();
         setIsLocked(false);
@@ -380,8 +470,20 @@ function PosPage() {
     }
   };
 
+  if (ready && !user) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background text-muted-foreground font-mono text-sm">
+        Redirigiendo a inicio de sesión...
+      </div>
+    );
+  }
+
   const clock = now
-    ? new Date(now).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", hour12: false })
+    ? new Date(now).toLocaleTimeString("es-MX", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      })
     : "--:--";
 
   return (
@@ -403,7 +505,9 @@ function PosPage() {
                 <Icon className="size-3.5" />
               </span>
               <div>
-                <span className="font-bold text-xs text-foreground block leading-tight">{venue}</span>
+                <span className="font-bold text-xs text-foreground block leading-tight">
+                  {venue}
+                </span>
                 <span className="label-mono !text-[9.5px]">Terminal de Caja (POS)</span>
               </div>
             </div>
@@ -417,7 +521,13 @@ function PosPage() {
             {rules?.requirePinForPos && (
               <button
                 type="button"
-                onClick={() => setIsLocked(true)}
+                onClick={() => {
+                  if (typeof window !== "undefined") {
+                    sessionStorage.removeItem("stamply:pos_cashier");
+                  }
+                  setIsLocked(true);
+                  setPinInput("");
+                }}
                 title="Bloquear terminal"
                 className="size-8 rounded-lg border border-hairline bg-card hover:bg-accent flex items-center justify-center text-muted-foreground hover:text-foreground"
               >
@@ -506,17 +616,14 @@ function PosPage() {
             </div>
 
             <div className="pt-2 border-t border-hairline flex items-center justify-between text-[11px] text-muted-foreground font-mono">
-              <span>PIN Demo: 1234</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsLocked(false);
-                  setActiveCashier("Caja Rápida");
-                }}
-                className="text-brand hover:underline"
-              >
-                Omitir
-              </button>
+              <span>
+                {activeStaffList.length > 0
+                  ? `${activeStaffList.length} cajero(s) autorizado(s)`
+                  : "Configura tus cajeros en Reglas"}
+              </span>
+              <Link to="/admin/reglas" className="text-brand hover:underline">
+                Administrar PINs
+              </Link>
             </div>
           </div>
         </div>
@@ -574,7 +681,10 @@ function PosPage() {
                   "bottom-5 left-5 border-b-2 border-l-2",
                   "bottom-5 right-5 border-b-2 border-r-2",
                 ].map((c) => (
-                  <span key={c} className={cn("absolute z-10 size-8 rounded-[3px] border-brand", c)} />
+                  <span
+                    key={c}
+                    className={cn("absolute z-10 size-8 rounded-[3px] border-brand", c)}
+                  />
                 ))}
                 <span className="absolute left-1/2 top-1/2 z-10 size-3 -translate-x-1/2 -translate-y-1/2 border border-foreground/40" />
                 {cameraActive && (
@@ -622,7 +732,9 @@ function PosPage() {
                             >
                               <div className="min-w-0">
                                 <div className="truncate font-medium">{c.name}</div>
-                                <div className="num text-[11px] text-muted-foreground">{c.phone}</div>
+                                <div className="num text-[11px] text-muted-foreground">
+                                  {c.phone}
+                                </div>
                               </div>
                               <span className="num shrink-0 rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-semibold text-brand">
                                 {cBal.stamps}/{goal}
@@ -728,7 +840,12 @@ function PosPage() {
                       )}
 
                       <div className="grid grid-cols-2 gap-2">
-                        <Button variant="redeem" size="default" onClick={onRedeem} disabled={!complete}>
+                        <Button
+                          variant="redeem"
+                          size="default"
+                          onClick={onRedeem}
+                          disabled={!complete}
+                        >
                           <Gift className="!size-4" /> Canjear Premio
                         </Button>
 
@@ -757,8 +874,12 @@ function PosPage() {
                 ) : allAvailableCustomers.length > 0 ? (
                   <div className="rounded-xl border border-hairline bg-card p-3 space-y-2">
                     <div className="flex items-center justify-between px-1">
-                      <span className="label-mono">Clientes registrados ({allAvailableCustomers.length})</span>
-                      <span className="text-[10px] font-mono text-muted-foreground">Toca para sellar</span>
+                      <span className="label-mono">
+                        Clientes registrados ({allAvailableCustomers.length})
+                      </span>
+                      <span className="text-[10px] font-mono text-muted-foreground">
+                        Toca para sellar
+                      </span>
                     </div>
                     <div className="max-h-[210px] overflow-y-auto divide-y divide-hairline">
                       {allAvailableCustomers.slice(0, 8).map((c) => {
@@ -771,7 +892,9 @@ function PosPage() {
                             className="flex w-full items-center justify-between gap-2 px-2 py-2.5 text-left hover:bg-graphite rounded-lg transition-colors"
                           >
                             <div className="min-w-0">
-                              <div className="truncate text-sm font-medium text-foreground">{c.name}</div>
+                              <div className="truncate text-sm font-medium text-foreground">
+                                {c.name}
+                              </div>
                               <div className="num text-[11px] text-muted-foreground">{c.phone}</div>
                             </div>
                             <span className="num shrink-0 rounded-full bg-brand/15 px-2.5 py-1 text-xs font-semibold text-brand">
@@ -808,16 +931,24 @@ function PosPage() {
           </div>
           <ol className="divide-y divide-hairline">
             {(txns || []).slice(0, 14).map((t) => {
-              const c = customerById(t.customerId);
+              const c =
+                allAvailableCustomers.find((x) => x.id === t.customerId) ??
+                customerById(t.customerId);
               return (
                 <li key={t.id} className="flex items-center gap-4 py-3">
                   <span
                     className={cn(
                       "grid size-8 shrink-0 place-items-center rounded-md",
-                      t.kind === "redeem" ? "bg-gold text-gold-foreground" : "bg-graphite-2 text-stamp",
+                      t.kind === "redeem"
+                        ? "bg-gold text-gold-foreground"
+                        : "bg-graphite-2 text-stamp",
                     )}
                   >
-                    {t.kind === "redeem" ? <Gift className="size-4" /> : <Plus className="size-4" strokeWidth={3} />}
+                    {t.kind === "redeem" ? (
+                      <Gift className="size-4" />
+                    ) : (
+                      <Plus className="size-4" strokeWidth={3} />
+                    )}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium">{c?.name}</div>

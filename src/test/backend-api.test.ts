@@ -1,14 +1,33 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { handleApiRequest } from "../server/api";
 
+async function loginAs(email: string, password: string): Promise<string> {
+  const req = new Request("http://localhost:3000/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  const res = await handleApiRequest(req);
+  expect(res.status).toBe(200);
+  const body = await res.json();
+  expect(body.token).toBeDefined();
+  return body.token as string;
+}
+
 describe("Backend API & Persistence Engine", () => {
+  let coffeeToken = "";
+
+  beforeAll(async () => {
+    coffeeToken = await loginAs("juan@cafetueste.com", "password123");
+  });
+
   it("GET /api/health should respond with ok", async () => {
     const req = new Request("http://localhost:3000/api/health");
     const res = await handleApiRequest(req);
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.ok).toBe(true);
-    expect(body.engine).toContain("VolumCards Backend");
+    expect(body.engine).toContain("Stamply Backend");
   });
 
   it("GET /api/state should return business rules, balances and customers", async () => {
@@ -22,16 +41,43 @@ describe("Backend API & Persistence Engine", () => {
     expect(body.state.customers.length).toBeGreaterThan(0);
   });
 
-  it("POST /api/pos/stamp should record a stamp and update balance", async () => {
+  it("POST /api/pos/stamp should reject unauthenticated and cross-tenant requests", async () => {
+    const unauth = await handleApiRequest(
+      new Request("http://localhost:3000/api/pos/stamp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bizId: "coffee", customerId: "c-001" }),
+      }),
+    );
+    expect(unauth.status).toBe(401);
+
+    const crossTenant = await handleApiRequest(
+      new Request("http://localhost:3000/api/pos/stamp", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${coffeeToken}`,
+        },
+        body: JSON.stringify({ bizId: "vet", customerId: "c-001" }),
+      }),
+    );
+    expect(crossTenant.status).toBe(403);
+  });
+
+  it("POST /api/pos/stamp should record single and double stamps and update balance", async () => {
     const freshCustomerId = `c-stamp-${Date.now()}`;
     const req = new Request("http://localhost:3000/api/pos/stamp", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${coffeeToken}`,
+      },
       body: JSON.stringify({
         bizId: "coffee",
         customerId: freshCustomerId,
         source: "pos",
         enforceCooldown: false,
+        count: 2,
       }),
     });
 
@@ -39,17 +85,19 @@ describe("Backend API & Persistence Engine", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.ok).toBe(true);
-    expect(body.balance.stamps).toBeGreaterThan(0);
+    expect(body.balance.stamps).toBe(2);
     expect(body.txn.kind).toBe("stamp");
   });
 
   it("POST /api/pos/stamp should enforce cooldown when requested", async () => {
-    // Usamos un cliente nuevo que inicia en 0 sellos
     const testCustomerId = `c-test-${Date.now()}`;
 
     const req1 = new Request("http://localhost:3000/api/pos/stamp", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${coffeeToken}`,
+      },
       body: JSON.stringify({
         bizId: "coffee",
         customerId: testCustomerId,
@@ -60,10 +108,12 @@ describe("Backend API & Persistence Engine", () => {
     const res1 = await handleApiRequest(req1);
     expect(res1.status).toBe(200);
 
-    // Segundo sello inmediato con enforceCooldown: true
     const req2 = new Request("http://localhost:3000/api/pos/stamp", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${coffeeToken}`,
+      },
       body: JSON.stringify({
         bizId: "coffee",
         customerId: testCustomerId,
@@ -81,7 +131,10 @@ describe("Backend API & Persistence Engine", () => {
   it("POST /api/pos/redeem should only redeem when goal is reached", async () => {
     const req = new Request("http://localhost:3000/api/pos/redeem", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${coffeeToken}`,
+      },
       body: JSON.stringify({
         bizId: "coffee",
         customerId: "c-009",
@@ -95,10 +148,13 @@ describe("Backend API & Persistence Engine", () => {
     expect(body.reason).toBe("incomplete");
   });
 
-  it("POST /api/admin/create-biz should register a new custom business", async () => {
+  it("POST /api/admin/create-biz should register a new custom business when authenticated", async () => {
     const req = new Request("http://localhost:3000/api/admin/create-biz", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${coffeeToken}`,
+      },
       body: JSON.stringify({
         venue: "Tacos El Pastor Test",
         category: "Restaurante & Taquería",
@@ -136,6 +192,18 @@ describe("Backend API & Persistence Engine", () => {
       expect(body.ok).toBe(true);
       expect(body.merchants.length).toBeGreaterThan(0);
       expect(body.merchants.some((m: any) => m.email === "juan@cafetueste.com")).toBe(true);
+    });
+
+    it("POST /api/auth/login should reject missing or empty passwords", async () => {
+      const req = new Request("http://localhost:3000/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "juan@cafetueste.com", password: "" }),
+      });
+      const res = await handleApiRequest(req);
+      expect(res.status).toBe(401);
+      const body = await res.json();
+      expect(body.ok).toBe(false);
     });
 
     it("POST /api/auth/login should authenticate Juanito for coffee shop", async () => {
@@ -208,18 +276,22 @@ describe("Backend API & Persistence Engine", () => {
     });
 
     it("GET /api/wallet/apple-pass should return Apple Wallet pass manifest", async () => {
-      const req = new Request("http://localhost:3000/api/wallet/apple-pass?bizId=coffee&customerId=c-001");
+      const req = new Request(
+        "http://localhost:3000/api/wallet/apple-pass?bizId=coffee&customerId=c-001",
+      );
       const res = await handleApiRequest(req);
       expect(res.status).toBe(200);
       const body = await res.json();
-      expect(body.passTypeIdentifier).toBe("pass.com.volumcards.loyalty");
+      expect(body.passTypeIdentifier).toBe("pass.com.stamply.loyalty");
       expect(body.formatVersion).toBe(1);
       expect(body.locations.length).toBeGreaterThan(0);
       expect(body.barcodes[0].format).toBe("PKBarcodeFormatQR");
     });
 
     it("GET /api/wallet/google-pass should return Google Wallet loyalty manifest", async () => {
-      const req = new Request("http://localhost:3000/api/wallet/google-pass?bizId=coffee&customerId=c-001");
+      const req = new Request(
+        "http://localhost:3000/api/wallet/google-pass?bizId=coffee&customerId=c-001",
+      );
       const res = await handleApiRequest(req);
       expect(res.status).toBe(200);
       const body = await res.json();
@@ -230,7 +302,10 @@ describe("Backend API & Persistence Engine", () => {
     it("POST /api/pos/stamp should record cashier name in transaction audit", async () => {
       const req = new Request("http://localhost:3000/api/pos/stamp", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${coffeeToken}`,
+        },
         body: JSON.stringify({
           bizId: "coffee",
           customerId: "c-005",

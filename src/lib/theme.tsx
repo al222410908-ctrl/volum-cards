@@ -10,7 +10,8 @@ interface ThemeContextType {
   toggleTheme: () => void;
 }
 
-const THEME_STORAGE_KEY = "volumcards:theme";
+const THEME_STORAGE_KEY = "stamply:theme";
+const LEGACY_THEME_STORAGE_KEY = "volumcards:theme";
 
 const ThemeContext = createContext<ThemeContextType | null>(null);
 
@@ -18,7 +19,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(() => {
     if (typeof window === "undefined") return "light";
     try {
-      const saved = localStorage.getItem(THEME_STORAGE_KEY) as Theme;
+      const saved = (localStorage.getItem(THEME_STORAGE_KEY) ??
+        localStorage.getItem(LEGACY_THEME_STORAGE_KEY)) as Theme;
       if (saved === "light" || saved === "dark") return saved;
     } catch {
       // ignore

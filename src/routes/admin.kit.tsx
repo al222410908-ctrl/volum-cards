@@ -32,7 +32,10 @@ export const Route = createFileRoute("/admin/kit")({
   head: () => ({
     meta: [
       { title: "Kit de Mostrador Imprimible — Stamply" },
-      { name: "description", content: "Personaliza y descarga el código QR y el acrílico de mostrador para tu negocio." },
+      {
+        name: "description",
+        content: "Personaliza y descarga el código QR y el acrílico de mostrador para tu negocio.",
+      },
     ],
   }),
   component: AdminKitPage,
@@ -57,12 +60,12 @@ const ACCENT_COLORS: AccentColor[] = [
 ];
 
 function AdminKitPage() {
-  const { rules, preset, user } = useVolum();
+  const { rules, preset, user, bizId } = useVolum();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Storage key por negocio
-  const bizKey = user?.bizId || rules?.id || "default";
-  const storageLogoKey = `volumcards_kit_logo_${bizKey}`;
+  const bizKey = user?.bizId || bizId || "coffee";
+  const storageLogoKey = `stamply_kit_logo_${bizKey}`;
 
   // Objetivo activo de vista y descarga
   const [printTarget, setPrintTarget] = useState<PrintTarget>("full-kit");
@@ -83,7 +86,7 @@ function AdminKitPage() {
   const [customCTA, setCustomCTA] = useState("Acerca tu celular o escanea aquí");
   const [customSubCTA, setCustomSubCTA] = useState("Sin descargar apps • Directo en tu celular");
   const [rewardText, setRewardText] = useState(
-    rules?.reward ? `¡Gana: ${rules.reward}!` : "¡Gana premios al completar consumos!"
+    rules?.reward ? `¡Gana: ${rules.reward}!` : "¡Gana premios al completar consumos!",
   );
 
   // Toggles de elementos
@@ -97,14 +100,16 @@ function AdminKitPage() {
   // Cargar logo guardado en localStorage al montar
   useEffect(() => {
     try {
-      const savedLogo = localStorage.getItem(storageLogoKey);
+      const savedLogo =
+        localStorage.getItem(storageLogoKey) ??
+        localStorage.getItem(`volumcards_kit_logo_${bizKey}`);
       if (savedLogo) {
         setCustomLogo(savedLogo);
       }
     } catch {
       // Ignorar modo privado
     }
-  }, [storageLogoKey]);
+  }, [storageLogoKey, bizKey]);
 
   // Sincronizar datos si el comercio cambia
   useEffect(() => {
@@ -116,8 +121,8 @@ function AdminKitPage() {
   const Icon = preset?.icon || Store;
   const cardUrl =
     typeof window !== "undefined"
-      ? `${window.location.origin}/card?bizId=${encodeURIComponent(bizKey)}`
-      : `https://volumcards.com/card?bizId=${encodeURIComponent(bizKey)}`;
+      ? `${window.location.origin}/card?bizId=${encodeURIComponent(bizKey)}&src=qr`
+      : `https://stamply.app/card?bizId=${encodeURIComponent(bizKey)}&src=qr`;
 
   // Manejar subida de archivo de logo
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -170,12 +175,12 @@ function AdminKitPage() {
     if (!element) return;
 
     // Crear o reutilizar un iframe invisible aislado del layout
-    let iframe = document.getElementById("volumcards-print-iframe") as HTMLIFrameElement;
+    let iframe = document.getElementById("stamply-print-iframe") as HTMLIFrameElement;
     if (iframe) {
       iframe.remove();
     }
     iframe = document.createElement("iframe");
-    iframe.id = "volumcards-print-iframe";
+    iframe.id = "stamply-print-iframe";
     iframe.style.position = "fixed";
     iframe.style.right = "0";
     iframe.style.bottom = "0";
@@ -192,7 +197,8 @@ function AdminKitPage() {
       .map((el) => el.outerHTML)
       .join("\n");
 
-    const printTitle = target === "full-kit" ? `${venueTitle} — Kit de Mostrador` : `${venueTitle} — Código QR`;
+    const printTitle =
+      target === "full-kit" ? `${venueTitle} — Kit de Mostrador` : `${venueTitle} — Código QR`;
 
     doc.open();
     doc.write(`
@@ -382,7 +388,13 @@ function AdminKitPage() {
             ctx.stroke();
 
             // Dibujar imagen centrada
-            ctx.drawImage(logoImg, logoBoxX + 16, logoBoxY + 16, logoBoxSize - 32, logoBoxSize - 32);
+            ctx.drawImage(
+              logoImg,
+              logoBoxX + 16,
+              logoBoxY + 16,
+              logoBoxSize - 32,
+              logoBoxSize - 32,
+            );
             resolve();
           };
           logoImg.onerror = () => resolve();
@@ -516,7 +528,11 @@ function AdminKitPage() {
 
         ctx.fillStyle = accent.hex;
         ctx.font = "bold 24px -apple-system, sans-serif";
-        ctx.fillText(`✨ Acumula ${rules?.goal || 8} ${rules?.unitPlural || "Consumos"}`, w / 2, currentY + 35);
+        ctx.fillText(
+          `✨ Acumula ${rules?.goal || 8} ${rules?.unitPlural || "Consumos"}`,
+          w / 2,
+          currentY + 35,
+        );
         currentY += 85;
 
         // Texto del premio
@@ -572,7 +588,8 @@ function AdminKitPage() {
             </span>
           </div>
           <p className="text-sm text-muted-foreground mt-1">
-            Imprime o descarga el cartel completo de acrílico tal como se ve o únicamente el código QR.
+            Imprime o descarga el cartel completo de acrílico tal como se ve o únicamente el código
+            QR.
           </p>
         </div>
 
@@ -589,8 +606,8 @@ function AdminKitPage() {
             {downloading
               ? "Generando..."
               : printTarget === "full-kit"
-              ? "Descargar Cartel Completo (PNG)"
-              : "Descargar Solo QR (PNG)"}
+                ? "Descargar Cartel Completo (PNG)"
+                : "Descargar Solo QR (PNG)"}
           </Button>
 
           <Button
@@ -674,7 +691,9 @@ function AdminKitPage() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-semibold text-foreground truncate">Logotipo cargado</p>
-                  <p className="text-[11px] text-muted-foreground">Se incluirá en el cartel y en el centro del QR</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Se incluirá en el cartel y en el centro del QR
+                  </p>
                   <div className="flex items-center gap-2 mt-2">
                     <button
                       type="button"
@@ -716,7 +735,9 @@ function AdminKitPage() {
             {customLogo && (
               <div className="pt-2 space-y-2 border-t border-hairline">
                 <label className="flex items-center justify-between text-xs cursor-pointer select-none">
-                  <span className="text-muted-foreground">Incrustar logo en el centro del código QR</span>
+                  <span className="text-muted-foreground">
+                    Incrustar logo en el centro del código QR
+                  </span>
                   <input
                     type="checkbox"
                     checked={embedInQR}
@@ -919,7 +940,9 @@ function AdminKitPage() {
               </label>
 
               <label className="flex items-center justify-between text-xs cursor-pointer select-none">
-                <span className="text-muted-foreground">Mostrar pie de recompensa ({rules?.goal || 8} consumos)</span>
+                <span className="text-muted-foreground">
+                  Mostrar pie de recompensa ({rules?.goal || 8} consumos)
+                </span>
                 <input
                   type="checkbox"
                   checked={showRewardFooter}
@@ -958,8 +981,8 @@ function AdminKitPage() {
               format === "acrylic"
                 ? "max-w-[340px] aspect-[10/15]"
                 : format === "letter"
-                ? "max-w-[440px] aspect-[148/210]"
-                : "max-w-[320px] aspect-square"
+                  ? "max-w-[440px] aspect-[148/210]"
+                  : "max-w-[320px] aspect-square"
             }`}
           >
             {/* Cabecera del Comercio */}
@@ -1011,9 +1034,7 @@ function AdminKitPage() {
             <div className="my-auto py-2 flex flex-col items-center">
               <div
                 className={`p-3.5 rounded-2xl shadow-xl relative border ${
-                  kitTheme === "dark"
-                    ? "bg-white border-neutral-700"
-                    : "bg-white border-slate-300"
+                  kitTheme === "dark" ? "bg-white border-neutral-700" : "bg-white border-slate-300"
                 }`}
               >
                 <QRCodeSVG
@@ -1138,9 +1159,7 @@ function AdminKitPage() {
             <div className="my-auto py-2 flex flex-col items-center">
               <div
                 className={`p-4 rounded-2xl shadow-xl relative border ${
-                  kitTheme === "dark"
-                    ? "bg-white border-neutral-700"
-                    : "bg-white border-slate-300"
+                  kitTheme === "dark" ? "bg-white border-neutral-700" : "bg-white border-slate-300"
                 }`}
               >
                 <QRCodeSVG

@@ -9,7 +9,6 @@ import { isComplete } from "@/lib/loyalty";
 import { sfx } from "@/lib/sound";
 import { supabase } from "@/lib/supabase";
 import {
-  CUSTOMERS,
   ago,
   getAllCustomers,
   getWhatsAppLoyaltyUrl,
@@ -24,7 +23,10 @@ export const Route = createFileRoute("/admin/pases")({
   head: () => ({
     meta: [
       { title: "Clientes y pases — Panel Stamply" },
-      { name: "description", content: "Libro mayor de clientes: balance de sellos, premios y última visita." },
+      {
+        name: "description",
+        content: "Libro mayor de clientes: balance de sellos, premios y última visita.",
+      },
       { property: "og:title", content: "Clientes y pases — Panel Stamply" },
       { property: "og:description", content: "Consulta y ajusta los sellos de cada cliente." },
       { property: "og:type", content: "website" },
@@ -37,32 +39,44 @@ export const Route = createFileRoute("/admin/pases")({
 type FilterType = "all" | "ready" | "inactive";
 
 function Passes() {
-  const { rules, balanceOf, bizId, stamp } = useVolum();
+  const { rules, balances = {}, balanceOf, bizId, stamp } = useVolum();
   const now = useNow(30_000);
   const [q, setQ] = useState("");
   const [flash, setFlash] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterType>("all");
   const [supabaseCustomers, setSupabaseCustomers] = useState<Customer[]>([]);
 
+  const tenantCustomerIdsKey = useMemo(() => Object.keys(balances).sort().join(","), [balances]);
+
   useEffect(() => {
+    const ids = tenantCustomerIdsKey ? tenantCustomerIdsKey.split(",") : [];
+    if (ids.length === 0) {
+      setSupabaseCustomers([]);
+      return;
+    }
+
     supabase
       .from("customers")
       .select("*")
+      .in("id", ids)
       .then(({ data, error }) => {
-        if (!error && data && data.length > 0) {
-          setSupabaseCustomers(data);
+        if (!error && data) {
+          setSupabaseCustomers(data as Customer[]);
         }
       })
       .catch(() => {});
-  }, []);
+  }, [tenantCustomerIdsKey]);
 
   const allAvailableCustomers = useMemo(() => {
-    const local = getAllCustomers();
+    const allowedIds = new Set(Object.keys(balances));
+    const local = getAllCustomers().filter((c) => allowedIds.has(c.id));
     const map = new Map<string, Customer>();
     local.forEach((c) => map.set(c.id, c));
-    supabaseCustomers.forEach((c) => map.set(c.id, c));
+    supabaseCustomers.forEach((c) => {
+      if (allowedIds.has(c.id)) map.set(c.id, c);
+    });
     return Array.from(map.values());
-  }, [supabaseCustomers]);
+  }, [supabaseCustomers, balances]);
 
   const goal = rules?.goal || 8;
   const venue = rules?.venue || "Mi Negocio";
@@ -89,7 +103,7 @@ function Passes() {
     }
 
     return list;
-  }, [q, filter, balanceOf, goal, now]);
+  }, [allAvailableCustomers, q, filter, balanceOf, goal, now]);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -194,7 +208,10 @@ function Passes() {
               return (
                 <tr
                   key={c.id}
-                  className={cn("transition-colors hover:bg-graphite/40", isFlashing && "bg-brand/10")}
+                  className={cn(
+                    "transition-colors hover:bg-graphite/40",
+                    isFlashing && "bg-brand/10",
+                  )}
                 >
                   <td className="px-4 py-3">
                     <div className="font-medium text-foreground">{c.name}</div>
@@ -209,7 +226,9 @@ function Passes() {
                       )}
                     </div>
                   </td>
-                  <td className="num whitespace-nowrap px-4 py-3 text-muted-foreground">{c.phone}</td>
+                  <td className="num whitespace-nowrap px-4 py-3 text-muted-foreground">
+                    {c.phone}
+                  </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
                       <span className="num w-12 font-semibold">
@@ -238,7 +257,11 @@ function Passes() {
                         target="_blank"
                         rel="noreferrer"
                         className="px-2 py-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-semibold flex items-center gap-1 transition-colors"
-                        title={isInactive ? "Enviar recordatorio de reactivación" : "Enviar estado de sellos por WhatsApp"}
+                        title={
+                          isInactive
+                            ? "Enviar recordatorio de reactivación"
+                            : "Enviar estado de sellos por WhatsApp"
+                        }
                       >
                         <MessageCircle className="size-3" />
                         <span>{isInactive ? "Reactivar" : "WhatsApp"}</span>

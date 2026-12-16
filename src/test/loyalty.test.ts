@@ -10,8 +10,14 @@ import {
   redeem,
   type Balance,
 } from "@/lib/loyalty";
+import { TOTP_WINDOW_S, totpCode, totpSecondsLeft, verifyTotpCode } from "@/lib/totp";
 
-const b = (stamps: number, lastStampAt = 0): Balance => ({ stamps, redeemed: 0, lastVisit: 0, lastStampAt });
+const b = (stamps: number, lastStampAt = 0): Balance => ({
+  stamps,
+  redeemed: 0,
+  lastVisit: 0,
+  lastStampAt,
+});
 
 describe("loyalty rules", () => {
   it("stamp goal can only be 5, 6, 8 or 10", () => {
@@ -69,5 +75,22 @@ describe("loyalty rules", () => {
 
   it("lowering the goal clamps balances to the new goal", () => {
     expect(clampToGoal(9, 5)).toBe(5);
+  });
+
+  it("generates and verifies HMAC-SHA256 TOTP codes with ±1 window tolerance", () => {
+    const now = 1_750_000_000_000;
+    const serial = "ST-COF-0017";
+    const code = totpCode(serial, now);
+    expect(code).toMatch(/^\d{6}$/);
+    expect(totpSecondsLeft(now)).toBeGreaterThan(0);
+    expect(totpSecondsLeft(now)).toBeLessThanOrEqual(TOTP_WINDOW_S);
+
+    // Válido en ventana actual y ±1 paso
+    expect(verifyTotpCode(serial, code, now)).toBe(true);
+    expect(verifyTotpCode(serial, code, now + TOTP_WINDOW_S * 1000)).toBe(true);
+    // Expirado tras 2 ventanas o serial distinto
+    expect(verifyTotpCode(serial, code, now + TOTP_WINDOW_S * 2 * 1000)).toBe(false);
+    expect(verifyTotpCode("ST-VET-0017", code, now)).toBe(false);
+    expect(verifyTotpCode(serial, "000000", now)).toBe(code === "000000");
   });
 });
