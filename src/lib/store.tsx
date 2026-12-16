@@ -1306,11 +1306,21 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       return { ok: false, error: "Ingresa tu correo electrónico y contraseña." };
     }
 
+    const withTimeout = <T,>(promise: Promise<T>, ms = 12_000): Promise<T> =>
+      Promise.race([
+        promise,
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("Tiempo de espera agotado al conectar con el servidor.")), ms),
+        ),
+      ]);
+
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: cleanEmail,
-        password: password.trim(),
-      });
+      const { data, error } = await withTimeout(
+        supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password: password.trim(),
+        }),
+      );
       if (error) {
         const msg = error.message.toLowerCase();
         if (msg.includes("email not confirmed")) {
@@ -1441,22 +1451,32 @@ export function VolumProvider({ children }: { children: ReactNode }) {
       let needsVerification = false;
       let userId = `m-${Date.now().toString(36)}`;
 
+      const withTimeout = <T,>(promise: Promise<T>, ms = 12_000): Promise<T> =>
+        Promise.race([
+          promise,
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error("Tiempo de espera agotado al conectar con el servidor.")), ms),
+          ),
+        ]);
+
       try {
         const redirectTo =
           typeof window !== "undefined" ? `${window.location.origin}/login` : undefined;
-        const { data: authData, error: authErr } = await supabase.auth.signUp({
-          email: cleanEmail,
-          password: input.password.trim(),
-          options: {
-            emailRedirectTo: redirectTo,
-            data: {
-              name: input.name || "Propietario",
-              bizId: slug,
-              venueName: input.venue,
-              role: "owner",
+        const { data: authData, error: authErr } = await withTimeout(
+          supabase.auth.signUp({
+            email: cleanEmail,
+            password: input.password.trim(),
+            options: {
+              emailRedirectTo: redirectTo,
+              data: {
+                name: input.name || "Propietario",
+                bizId: slug,
+                venueName: input.venue,
+                role: "owner",
+              },
             },
-          },
-        });
+          }),
+        );
         if (authErr) {
           const msg = authErr.message.toLowerCase();
           if (msg.includes("already registered") || msg.includes("already exists")) {
@@ -1513,18 +1533,25 @@ export function VolumProvider({ children }: { children: ReactNode }) {
         analytics: EMPTY_ANALYTICS,
       };
 
+      // Persistir en segundo plano para nunca bloquear la entrada al panel
       try {
-        await supabase.from("businesses").upsert({
-          id: slug,
-          venue: finalRules.venue,
-          category: input.category,
-          goal: finalRules.goal,
-          unit: finalRules.unit,
-          unit_plural: finalRules.unitPlural,
-          reward: finalRules.reward,
-          place_id: finalRules.placeId || null,
-          logo_url: packPublicRules(finalRules),
-        });
+        supabase
+          .from("businesses")
+          .upsert({
+            id: slug,
+            venue: finalRules.venue,
+            category: input.category,
+            goal: finalRules.goal,
+            unit: finalRules.unit,
+            unit_plural: finalRules.unitPlural,
+            reward: finalRules.reward,
+            place_id: finalRules.placeId || null,
+            logo_url: packPublicRules(finalRules),
+          })
+          .then(
+            () => {},
+            () => {},
+          );
       } catch {}
 
       saveBranches(cleanEmail, [
