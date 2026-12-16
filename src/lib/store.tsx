@@ -1372,10 +1372,14 @@ export function VolumProvider({ children }: { children: ReactNode }) {
     try {
       const redirectTo =
         typeof window !== "undefined" ? `${window.location.origin}/login` : undefined;
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: { redirectTo },
-      });
+      const { error } = await withTimeout(
+        supabase.auth.signInWithOAuth({
+          provider: "google",
+          options: { redirectTo },
+        }),
+        12000,
+        "Tiempo de espera agotado al conectar con Google.",
+      );
       if (error) return { ok: false, error: error.message };
       return { ok: true };
     } catch {
@@ -1387,11 +1391,15 @@ export function VolumProvider({ children }: { children: ReactNode }) {
     try {
       const redirectTo =
         typeof window !== "undefined" ? `${window.location.origin}/login` : undefined;
-      const { error } = await supabase.auth.resend({
-        type: "signup",
-        email: email.trim().toLowerCase(),
-        options: { emailRedirectTo: redirectTo },
-      });
+      const { error } = await withTimeout(
+        supabase.auth.resend({
+          type: "signup",
+          email: email.trim().toLowerCase(),
+          options: { emailRedirectTo: redirectTo },
+        }),
+        12000,
+        "Tiempo de espera agotado al reenviar el correo.",
+      );
       if (error) return { ok: false, error: error.message };
       return { ok: true };
     } catch {
@@ -1403,9 +1411,13 @@ export function VolumProvider({ children }: { children: ReactNode }) {
     try {
       const redirectTo =
         typeof window !== "undefined" ? `${window.location.origin}/login` : undefined;
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
-        redirectTo,
-      });
+      const { error } = await withTimeout(
+        supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+          redirectTo,
+        }),
+        12000,
+        "Tiempo de espera agotado al enviar el enlace.",
+      );
       if (error) return { ok: false, error: error.message };
       return { ok: true };
     } catch {
@@ -1624,18 +1636,25 @@ export function VolumProvider({ children }: { children: ReactNode }) {
         analytics: EMPTY_ANALYTICS,
       };
 
+      // Sincronizar con Supabase en segundo plano para no bloquear el formulario
       try {
-        await supabase.from("businesses").upsert({
-          id: newBizId,
-          venue: newRules.venue,
-          category: input.category,
-          goal: newRules.goal,
-          unit: newRules.unit,
-          unit_plural: newRules.unitPlural,
-          reward: newRules.reward,
-          place_id: newRules.placeId || null,
-          logo_url: packPublicRules(newRules),
-        });
+        supabase
+          .from("businesses")
+          .upsert({
+            id: newBizId,
+            venue: newRules.venue,
+            category: input.category,
+            goal: newRules.goal,
+            unit: newRules.unit,
+            unit_plural: newRules.unitPlural,
+            reward: newRules.reward,
+            place_id: newRules.placeId || null,
+            logo_url: packPublicRules(newRules),
+          })
+          .then(
+            () => {},
+            () => {},
+          );
       } catch {}
 
       setState((s) => ({
@@ -1849,11 +1868,15 @@ export async function findCustomerByPhone(phone: string): Promise<Customer | nul
   if (localMatch) return localMatch;
 
   try {
-    const { data, error } = await supabase
-      .from("customers")
-      .select("*")
-      .ilike("phone", `%${target.slice(-8)}%`)
-      .limit(10);
+    const { data, error } = await withTimeout(
+      supabase
+        .from("customers")
+        .select("*")
+        .ilike("phone", `%${target.slice(-8)}%`)
+        .limit(10),
+      8000,
+      "Tiempo de espera agotado al buscar cliente.",
+    );
     if (!error && data) {
       const hit = (data as Customer[]).find((c) => normalizePhone(c.phone) === target);
       if (hit) return hit;
